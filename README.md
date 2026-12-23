@@ -4,7 +4,12 @@
 
 ## 功能概览
 
-左侧「AI 数据看板」入口包含四个页签：
+左侧拆分为两个独立入口：
+
+- **数据语义库**：管理语义库、数据连接与知识项（内部页签：语义库 / 数据连接 / 知识项）。
+- **动态看板**：查看已生成并定位的动态 HTML 看板产物、总览列表与右侧栏内嵌预览。
+
+数据语义库内部页签：
 
 - **语义库**：列表（支持 `repoType` 筛选与分页，类型只保留全部 / 我的 / 数据广场）、详情、新建、编辑名称/描述、删除（软删）。其中**数据广场语义库为只读**，不显示编辑/删除，只支持查看详情与知识项；我的语义库支持完整 CRUD。对应 OpenAPI action：`semantic_repo_list` / `semantic_repo_detail` / `semantic_repo_create` / `semantic_repo_update` / `semantic_repo_delete`。
 - **数据连接**：列表（名称关键字）、详情、新建、编辑、删除、测试连通性。新建/编辑表单会读取 `data_connection_engines` 返回的引擎与字段描述，动态渲染连接参数；引擎列表不可用时支持手动填写 `engineCode` 和 JSON 参数。编辑时默认不修改 `params`，避免误覆盖已保存的密钥；可显式勾选「修改连接参数」。对应 action：`data_connection_engines` / `data_connection_list` / `data_connection_detail` / `data_connection_create` / `data_connection_update` / `data_connection_delete` / `data_connection_verify`。

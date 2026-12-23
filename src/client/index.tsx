@@ -1022,7 +1022,8 @@ function DomeryLoginPrompt({
   );
 }
 
-const PANEL_ID = 'ai-dashboard';
+const SEMANTIC_PANEL_ID = 'ai-dashboard-semantic';
+const DYNAMIC_PANEL_ID = 'ai-dashboard-dynamic';
 
 type StoredArtifact = {
   conversationId: string;
@@ -1292,13 +1293,22 @@ function ArtifactsPanelIcon({ size }: { size: number; active?: boolean }) {
   );
 }
 
-type DashboardSection = 'repos' | 'connections' | 'knowledge' | 'artifacts';
+function SemanticPanelIcon({ size }: { size: number; active?: boolean }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <ellipse cx="12" cy="6" rx="7.5" ry="3" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M4.5 6v6c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3V6" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M4.5 12v6c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3v-6" stroke="currentColor" strokeWidth="1.6" />
+    </svg>
+  );
+}
+
+type DashboardSection = 'repos' | 'connections' | 'knowledge';
 
 const DASHBOARD_TABS: { id: DashboardSection; labelKey: string }[] = [
   { id: 'repos', labelKey: 'tabRepos' },
   { id: 'connections', labelKey: 'tabConnections' },
   { id: 'knowledge', labelKey: 'tabKnowledge' },
-  { id: 'artifacts', labelKey: 'tabArtifacts' },
 ];
 
 function dashboardTabStyle(isActive: boolean): CSSProperties {
@@ -1321,13 +1331,13 @@ function dashboardTabStyle(isActive: boolean): CSSProperties {
   };
 }
 
-/** 左侧「AI 数据看板」主面板：语义库 / 数据连接 / 数据项 / HTML 看板。 */
-function DashboardPage({
+/** 左侧「数据语义库」主面板：语义库 / 数据连接 / 知识项。 */
+function SemanticAssetsPage({
   t,
   usePanelInfo,
   getLocaleId,
 }: MainPanelProps & { getLocaleId?: () => string | undefined }) {
-  const active = usePanelInfo ? usePanelInfo((info) => info.activePanelId === PANEL_ID) : true;
+  const active = usePanelInfo ? usePanelInfo((info) => info.activePanelId === SEMANTIC_PANEL_ID) : true;
   const [section, setSection] = useState<DashboardSection>('repos');
   return (
     <div style={{
@@ -1360,16 +1370,36 @@ function DashboardPage({
         ))}
       </div>
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        {section === 'artifacts' ? (
-          <ArtifactsPage t={t} active={active && section === 'artifacts'} />
-        ) : (
-          <SkillsPanel
-            t={t}
-            section={section}
-            active={active}
-            onSectionChange={(next) => setSection(next)}
-          />
-        )}
+        <SkillsPanel
+          t={t}
+          section={section}
+          active={active}
+          onSectionChange={(next) => setSection(next)}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** 左侧「动态看板」主面板：动态 HTML 看板产物列表与预览。 */
+function DynamicDashboardPage({
+  t,
+  usePanelInfo,
+  getLocaleId,
+}: MainPanelProps & { getLocaleId?: () => string | undefined }) {
+  const active = usePanelInfo ? usePanelInfo((info) => info.activePanelId === DYNAMIC_PANEL_ID) : true;
+  return (
+    <div style={{
+      boxSizing: 'border-box',
+      height: '100%',
+      minHeight: 0,
+      display: 'flex',
+      flexDirection: 'column',
+      color: 'var(--dsw-alias-label-primary, #1f2329)',
+    }}>
+      <PlatformAccountBar t={t} {...(getLocaleId ? { getLocaleId } : {})} />
+      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <ArtifactsPage t={t} active={active} />
       </div>
     </div>
   );
@@ -1739,11 +1769,24 @@ export function apply(ctx: ClientContext): void {
     (props) => <ReportStyleSelect t={props.t} />,
   ));
 
-  // 左侧「AI 数据看板」入口 + 中间主面板：语义库 / 数据连接 / 数据项 / HTML 看板。
+  // 左侧两个入口：数据语义库（语义库 / 数据连接 / 知识项）与动态看板（产物列表与预览）。
   const mainSlots = ctx.slots as unknown as MainPanelSlots;
   mainSlots.inject('main', () => mainSlots.register(
-    { name: 'main', key: PANEL_ID, locale: LOCALE_NAMESPACE },
-    (props: MainPanelProps) => <DashboardPage
+    { name: 'main', key: SEMANTIC_PANEL_ID, locale: LOCALE_NAMESPACE },
+    (props: MainPanelProps) => <SemanticAssetsPage
+      {...props}
+      getLocaleId={() => {
+        try {
+          return locale.getLocale().active;
+        } catch {
+          return undefined;
+        }
+      }}
+    />,
+  ));
+  mainSlots.inject('main', () => mainSlots.register(
+    { name: 'main', key: DYNAMIC_PANEL_ID, locale: LOCALE_NAMESPACE },
+    (props: MainPanelProps) => <DynamicDashboardPage
       {...props}
       getLocaleId={() => {
         try {
@@ -1758,10 +1801,20 @@ export function apply(ctx: ClientContext): void {
   panelListSlots.inject('sidebar.panellist', () => panelListSlots.register(
     {
       name: 'sidebar.panellist',
-      id: PANEL_ID,
+      id: SEMANTIC_PANEL_ID,
       order: 20,
       locale: LOCALE_NAMESPACE,
-      label: () => boundT('panelLabel'),
+      label: () => boundT('semanticPanelLabel'),
+    },
+    SemanticPanelIcon,
+  ));
+  panelListSlots.inject('sidebar.panellist', () => panelListSlots.register(
+    {
+      name: 'sidebar.panellist',
+      id: DYNAMIC_PANEL_ID,
+      order: 21,
+      locale: LOCALE_NAMESPACE,
+      label: () => boundT('dynamicPanelLabel'),
     },
     ArtifactsPanelIcon,
   ));

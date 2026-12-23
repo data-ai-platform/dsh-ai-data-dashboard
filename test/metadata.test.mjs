@@ -129,17 +129,21 @@ test('客户端只注册 HTML 生成相关工具视图，不再有知识库列�
     '侧边栏 tab kind 必须与旧插件 domery-artifact-preview 区分',
   );
   assert.equal(source.includes("'domery-artifact-preview'"), false);
-  assert.match(source, /const PANEL_ID = 'ai-dashboard'/, '左侧面板 id 必须独立');
-  assert.match(source, /name: 'main', key: PANEL_ID/, '必须注册左侧面板对应的主面板');
-  assert.match(source, /name: 'sidebar\.panellist',[\s\S]*?id: PANEL_ID/, '必须注册左侧栏入口');
+  assert.match(source, /const SEMANTIC_PANEL_ID = 'ai-dashboard-semantic'/);
+  assert.match(source, /const DYNAMIC_PANEL_ID = 'ai-dashboard-dynamic'/);
+  assert.match(source, /name: 'main', key: SEMANTIC_PANEL_ID/, '必须注册数据语义库主面板');
+  assert.match(source, /name: 'main', key: DYNAMIC_PANEL_ID/, '必须注册动态看板主面板');
+  assert.match(source, /id: SEMANTIC_PANEL_ID/, '必须注册数据语义库侧边栏入口');
+  assert.match(source, /id: DYNAMIC_PANEL_ID/, '必须注册动态看板侧边栏入口');
   assert.match(source, /function ArtifactsPanelIcon[\s\S]*?<svg[\s\S]*?<\/svg>/, '左侧栏入口必须有图标');
+  assert.match(source, /function SemanticPanelIcon[\s\S]*?<svg[\s\S]*?<\/svg>/, '数据语义库入口必须有图标');
 });
 
-test('国际化字典包含左侧 HTML 看板面板的文案', () => {
+test('国际化字典包含数据语义库与动态看板两个侧边栏入口的文案', () => {
   for (const locale of ['zh', 'en']) {
     const messages = readJson(`locale/${locale}.json`).messages;
     for (const key of [
-      'panelLabel', 'artifactsPageTitle', 'artifactsPageHint', 'artifactsRefresh',
+      'semanticPanelLabel', 'dynamicPanelLabel', 'artifactsPageTitle', 'artifactsPageHint', 'artifactsRefresh',
       'artifactsLoading', 'artifactsEmpty', 'artifactsLoadError', 'artifactsRemove', 'artifactsCount',
       'artifactsTabOverview',
     ]) {
@@ -147,7 +151,8 @@ test('国际化字典包含左侧 HTML 看板面板的文案', () => {
       assert.ok(messages[key].length > 0, `${locale}.${key}`);
     }
   }
-  assert.equal(readJson('locale/zh.json').messages.panelLabel, 'AI 数据看板');
+  assert.equal(readJson('locale/zh.json').messages.semanticPanelLabel, '数据语义库');
+  assert.equal(readJson('locale/zh.json').messages.dynamicPanelLabel, '动态看板');
   assert.equal(readJson('locale/zh.json').messages.artifactsTabOverview, '总览');
   // 左侧面板顶部是「总览 + 每个产物一个 tab」，点开 tab / 预览都在面板内就地加载 iframe，不切换主面板。
   const source = readFileSync(join(root, 'src/client/index.tsx'), 'utf8');
@@ -201,7 +206,7 @@ test('数据资产管理界面：四个页签、双语 CRUD 文案与 Skills 路
   for (const locale of ['zh', 'en']) {
     const messages = readJson(`locale/${locale}.json`).messages;
     for (const key of [
-      'tabRepos', 'tabConnections', 'tabKnowledge', 'tabArtifacts',
+      'tabRepos', 'tabConnections', 'tabKnowledge',
       'reposTitle', 'repoCreateButton', 'repoDeleteTitle',
       'connectionsTitle', 'connCreateButton', 'connTestButton',
       'knowledgeTitle', 'knowledgeLibraryLabel', 'knowledgeItemsTitle', 'knowledgeEmpty', 'repoViewItems',
@@ -219,13 +224,13 @@ test('数据资产管理界面：四个页签、双语 CRUD 文案与 Skills 路
   }
   const client = readFileSync(join(root, 'src/client/index.tsx'), 'utf8')
     + readFileSync(join(root, 'src/client/skills-panel.tsx'), 'utf8');
-  assert.match(client, /function DashboardPage/);
+  assert.match(client, /function SemanticAssetsPage/);
+  assert.match(client, /function DynamicDashboardPage/);
   assert.match(client, /<PlatformAccountBar/);
   assert.match(client, /<SkillsPanel/);
   assert.match(client, /id: 'repos', labelKey: 'tabRepos'/);
   assert.match(client, /id: 'connections', labelKey: 'tabConnections'/);
   assert.match(client, /id: 'knowledge', labelKey: 'tabKnowledge'/);
-  assert.match(client, /id: 'artifacts', labelKey: 'tabArtifacts'/);
   assert.match(client, /role="tablist"/);
   assert.match(client, /role="tab"[\s\S]*?aria-selected=\{isActive\}/);
   assert.match(client, /repo\.repoType !== 'install'/, '数据广场语义库应隐藏编辑/删除');
