@@ -64,8 +64,8 @@ test('normalizeRepo：repoType 归一化为小写，并按分组/市场来源区
     repoId: 'r-2', name: '安装库', repo_type: 'user', market_repo_id: 'market-1', repoGroup: 'install',
   }).repoType, 'install');
   assert.equal(normalizeRepo({
-    repoId: 'r-3', name: '空间共享库', repo_type: 'user', repoGroup: 'biz',
-  }).repoType, 'biz');
+    repoId: 'r-3', name: '数据广场库', repo_type: 'user', repoGroup: 'install',
+  }).repoType, 'install');
 });
 
 test('normalizeConnection / sanitizeParams：剔除密钥并标记 hasPassword', () => {
@@ -248,5 +248,8 @@ test('参数归一化辅助函数', () => {
   assert.equal(positiveInt('0', 100), 100);
   assert.equal(positiveInt('9999', 100, 500), 500);
   assert.equal(cleanRepoType('USER'), 'user');
+  assert.equal(cleanRepoType('install'), 'install');
+  assert.equal(cleanRepoType('biz'), 'all');
+  assert.equal(cleanRepoType('org'), 'all');
   assert.equal(cleanRepoType('bad'), 'all');
 });

@@ -107,7 +107,7 @@ export interface VerifyResult {
   raw: unknown;
 }
 
-export const REPO_TYPES = ['all', 'user', 'install', 'biz', 'org'] as const;
+export const REPO_TYPES = ['all', 'user', 'install'] as const;
 export type RepoType = (typeof REPO_TYPES)[number];
 
 export function asRecord(value: unknown): Record<string, unknown> {

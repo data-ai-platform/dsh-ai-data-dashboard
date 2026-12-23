@@ -297,7 +297,7 @@ test('semanticRepoList: repoType=all 平台返回空列表时按分组回退并�
   assert.equal(result.data.mergedFrom.includes('user'), true);
   assert.equal(result.data.mergedFrom.includes('install'), true);
   assert.equal(calls[0].params.repoType, 'all');
-  assert.deepEqual(calls.slice(1).map((call) => call.params.repoType), ['user', 'install', 'biz', 'org']);
+  assert.deepEqual(calls.slice(1).map((call) => call.params.repoType), ['user', 'install']);
 
   calls.length = 0;
   const userOnly = await makeDomeryApi({ apiUrl: 'https://example.test/api', token: 'T', timeoutMs: 1000 }, async (_url, init) => {

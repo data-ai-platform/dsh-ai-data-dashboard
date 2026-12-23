@@ -223,8 +223,8 @@ export function makeDomeryApi(
       }
 
       // 实测平台 semantic_repo_list 在 repoType=all 时可能返回空列表（即使 user 分组有数据）。
-      // 此时改为查询各分组并合并去重；任一不可用的分组（如当前环境 biz/org 返回 400）忽略。
-      const categories = ['user', 'install', 'biz', 'org'];
+      // 此时改为查询 user（我的（自建））与 install（数据广场）分组并合并去重。
+      const categories = ['user', 'install'];
       const settled = await Promise.allSettled(categories.map((repoType) =>
         request('semantic_repo_list', {
           ...params,

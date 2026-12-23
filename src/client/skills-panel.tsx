@@ -707,8 +707,6 @@ function repoTypeLabel(type: string, t: Translate): string {
   switch (type) {
     case 'user': return t('repoTypeUser');
     case 'install': return t('repoTypeInstall');
-    case 'biz': return t('repoTypeBiz');
-    case 'org': return t('repoTypeOrg');
     case 'all': return t('repoTypeAll');
     default: return type || t('repoTypeUnknown');
   }

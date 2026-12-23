@@ -116,14 +116,14 @@ export function dashboardSkillsTools(
   const listRepos = defineTool({
     name: 'semantic_repo_list',
     description: copy(
-      '查询数据平台语义库列表（action=semantic_repo_list）。返回 repoId、名称、描述、类型等；用于管理语义库前先查看现有库。可选 repoType=all/user/install/biz/org，pageNo 从 1 开始，pageSize 默认 100。',
-      'List semantic libraries on the data platform (action=semantic_repo_list), including repoId, name, description and type. Optional repoType=all/user/install/biz/org, pageNo starts at 1, pageSize defaults to 100.',
+      '查询数据平台语义库列表（action=semantic_repo_list）。返回 repoId、名称、描述、类型等；用于管理语义库前先查看现有库。可选 repoType=all/user/install（全部 / 我的（自建） / 数据广场），pageNo 从 1 开始，pageSize 默认 100。',
+      'List semantic libraries on the data platform (action=semantic_repo_list), including repoId, name, description and type. Optional repoType=all/user/install (all / my libraries / Data Plaza), pageNo starts at 1, pageSize defaults to 100.',
     ),
     parameters: {
       repoType: {
         type: 'string',
         enum: [...REPO_TYPES],
-        description: copy('库类型：all 全部有权限、user 自建、install 数据广场、biz 共享到空间、org 共享到组织架构', 'Library type filter: all, user, install (Data Plaza), biz, org'),
+        description: copy('库类型：all 全部、user 我的（自建）、install 数据广场', 'Library type filter: all, user (my libraries), install (Data Plaza)'),
       },
       pageNo: { type: 'integer', description: copy('页码，从 1 开始，默认 1', 'Page number starting at 1') },
       pageSize: { type: 'integer', description: copy('每页条数，默认 100', 'Page size, default 100') },
