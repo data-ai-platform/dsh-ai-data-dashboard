@@ -11,6 +11,7 @@ import {
   asString,
   cleanRepoType,
   connectionIdParam,
+  isDataPlazaRepoId,
   normalizeConnection,
   normalizeConnectionList,
   normalizeDatabaseList,
@@ -252,8 +253,8 @@ export function dashboardSkillsTools(
   const updateRepo = defineTool({
     name: 'semantic_repo_update',
     description: copy(
-      '更新语义库（action=semantic_repo_update）。repoId 必填，name 与 desc 至少传一个；不传的字段保持原值。',
-      'Update a semantic library (action=semantic_repo_update). repoId is required; provide at least one of name or desc.',
+      '更新语义库（action=semantic_repo_update）。repoId 必填，name 与 desc 至少传一个；不传的字段保持原值。数据广场语义库（market- 开头）不支持编辑。',
+      'Update a semantic library (action=semantic_repo_update). repoId is required; provide at least one of name or desc. Data Plaza libraries (market- prefix) cannot be edited.',
     ),
     parameters: {
       repoId: { type: 'string', required: true, description: copy('语义库 ID', 'Semantic library repoId') },
@@ -268,6 +269,9 @@ export function dashboardSkillsTools(
     async execute(args, exec): Promise<ToolValue> {
       const repoId = args.repoId.trim();
       if (!repoId) throw new Error('semantic_repo_update: repoId 是必填参数');
+      if (isDataPlazaRepoId(repoId)) {
+        return errorOutput(new Error('数据广场语义库不支持编辑'), config, 'semantic_repo_update');
+      }
       const patch: Record<string, unknown> = { repoId };
       if (args.name !== undefined) {
         const name = args.name.trim();
@@ -301,8 +305,8 @@ export function dashboardSkillsTools(
   const deleteRepo = defineTool({
     name: 'semantic_repo_delete',
     description: copy(
-      '删除语义库（action=semantic_repo_delete，软删，库下知识项一并软删，不可恢复）。repoId 必填；已发布或已分享的库平台会拒绝。执行前先向用户确认目标库。',
-      'Delete a semantic library (action=semantic_repo_delete; soft delete, also soft-deletes its items). Published or shared libraries may be rejected. Confirm with the user first.',
+      '删除语义库（action=semantic_repo_delete，软删，库下知识项一并软删，不可恢复）。repoId 必填；已发布或已分享的库平台会拒绝；数据广场语义库（market- 开头）不支持删除。执行前先向用户确认目标库。',
+      'Delete a semantic library (action=semantic_repo_delete; soft delete, also soft-deletes its items). Published or shared libraries may be rejected; Data Plaza libraries (market- prefix) cannot be deleted. Confirm with the user first.',
     ),
     parameters: {
       repoId: { type: 'string', required: true, description: copy('要删除的语义库 ID', 'Semantic library repoId to delete') },
@@ -315,6 +319,9 @@ export function dashboardSkillsTools(
     async execute(args, exec): Promise<ToolValue> {
       const repoId = args.repoId.trim();
       if (!repoId) throw new Error('semantic_repo_delete: repoId 是必填参数');
+      if (isDataPlazaRepoId(repoId)) {
+        return errorOutput(new Error('数据广场语义库不支持删除'), config, 'semantic_repo_delete');
+      }
       const token = await readToken(config);
       if (!token) return noToken(config);
       try {

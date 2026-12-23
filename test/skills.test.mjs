@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   cleanRepoType,
   connectionIdParam,
+  isDataPlazaRepoId,
   normalizeConnection,
   normalizeConnectionList,
   normalizeDatabaseList,
@@ -252,4 +253,6 @@ test('参数归一化辅助函数', () => {
   assert.equal(cleanRepoType('biz'), 'all');
   assert.equal(cleanRepoType('org'), 'all');
   assert.equal(cleanRepoType('bad'), 'all');
+  assert.equal(isDataPlazaRepoId('market-384b5ed5-f335-c9ce-379f-f2eb4669a191'), true);
+  assert.equal(isDataPlazaRepoId('3d625a10-44d4-49a7-bdae-e085aa2a26d8'), false);
 });

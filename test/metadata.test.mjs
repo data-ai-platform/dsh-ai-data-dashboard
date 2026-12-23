@@ -217,6 +217,7 @@ test('数据资产管理界面：四个页签、双语 CRUD 文案与 Skills 路
   assert.match(client, /id: 'artifacts', labelKey: 'tabArtifacts'/);
   assert.match(client, /role="tablist"/);
   assert.match(client, /role="tab"[\s\S]*?aria-selected=\{isActive\}/);
+  assert.match(client, /repo\.repoType !== 'install'/, '数据广场语义库应隐藏编辑/删除');
   assert.match(client, /\/api\/ai-dashboard\/skills\//);
   const host = readFileSync(join(root, 'src/index.ts'), 'utf8')
     + readFileSync(join(root, 'src/skills-tools.ts'), 'utf8');

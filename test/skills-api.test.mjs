@@ -127,6 +127,22 @@ test('语义库参数校验：空名称、空 patch、缺少 repoId', async () =
   assert.equal(requestLog.length, 0, '校验失败时不应调用平台');
 });
 
+test('数据广场语义库：更新与删除直接拒绝，不调用平台', async () => {
+  await withToken();
+  requestLog = [];
+  const marketId = 'market-384b5ed5-f335-c9ce-379f-f2eb4669a191';
+  let response = await handle(request('/repo', {
+    method: 'PATCH',
+    body: { repoId: marketId, name: '不能改' },
+  }));
+  assert.equal(response.status, 403);
+  assert.equal((await json(response)).error.code, 'READ_ONLY');
+  response = await handle(request(`/repo?repoId=${encodeURIComponent(marketId)}`, { method: 'DELETE' }));
+  assert.equal(response.status, 403);
+  assert.equal((await json(response)).error.code, 'READ_ONLY');
+  assert.equal(requestLog.length, 0);
+});
+
 test('数据连接 CRUD：connectionId 按 int 传递，创建自动补 requestId', async () => {
   await withToken();
   requestLog = [];

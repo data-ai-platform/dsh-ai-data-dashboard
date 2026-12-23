@@ -154,6 +154,18 @@ test('semantic_repo_list / detail / create / update / delete 的 action 与参�
     tools.semantic_repo_create.execute({ name: '   ' }, exec()),
     /name 是必填参数/,
   );
+
+  requestLog = [];
+  const marketId = 'market-384b5ed5-f335-c9ce-379f-f2eb4669a191';
+  const blockedUpdate = await tools.semantic_repo_update.execute({
+    repoId: marketId, name: '不能改',
+  }, exec());
+  assert.match(blockedUpdate.text, /数据广场语义库不支持编辑/);
+  assert.equal(metaOf(tools.semantic_repo_update, {}, blockedUpdate).kind, 'domery-error');
+  const blockedDelete = await tools.semantic_repo_delete.execute({ repoId: marketId }, exec());
+  assert.match(blockedDelete.text, /数据广场语义库不支持删除/);
+  assert.equal(metaOf(tools.semantic_repo_delete, {}, blockedDelete).kind, 'domery-error');
+  assert.equal(requestLog.length, 0);
 });
 
 test('data_connection_engines / list / detail：返回引擎字段，详情不回显密钥', async () => {

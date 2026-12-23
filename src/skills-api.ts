@@ -9,7 +9,15 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DomeryApiError, makeDomeryApi, type DomeryResult } from './api.ts';
 import type { DomeryConfig } from './config.ts';
-import { asRecord, asString, cleanRepoType, connectionIdParam, positiveInt, redactSensitive } from './skills.ts';
+import {
+  asRecord,
+  asString,
+  cleanRepoType,
+  connectionIdParam,
+  isDataPlazaRepoId,
+  positiveInt,
+  redactSensitive,
+} from './skills.ts';
 
 export const SKILLS_API_PREFIX = '/api/ai-dashboard/skills';
 
@@ -197,6 +205,9 @@ export function createSkillsApiHandler(config: DomeryConfig) {
           const body = await readJsonBody(request);
           const repoId = asString(body.repoId);
           if (!repoId) return fail(400, 'INVALID_INPUT', 'repoId 不能为空');
+          if (isDataPlazaRepoId(repoId)) {
+            return fail(403, 'READ_ONLY', '数据广场语义库不支持编辑');
+          }
           const patch: Record<string, unknown> = { repoId };
           if (body.name !== undefined) {
             const name = optionalString(body.name);
@@ -215,6 +226,9 @@ export function createSkillsApiHandler(config: DomeryConfig) {
         if (method === 'DELETE') {
           const repoId = asString(query.get('repoId'));
           if (!repoId) return fail(400, 'INVALID_INPUT', 'repoId 不能为空');
+          if (isDataPlazaRepoId(repoId)) {
+            return fail(403, 'READ_ONLY', '数据广场语义库不支持删除');
+          }
           return dataResponse(await api.semanticRepoDelete(repoId));
         }
         return fail(405, 'METHOD_NOT_ALLOWED', '不支持的请求方法');

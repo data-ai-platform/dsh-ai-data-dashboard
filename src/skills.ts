@@ -607,3 +607,8 @@ export function cleanRepoType(value: unknown): RepoType {
   const type = asString(value).toLowerCase();
   return (REPO_TYPES as readonly string[]).includes(type) ? type as RepoType : 'all';
 }
+
+/** 数据广场语义库使用 market- 前缀，只支持查看，不支持编辑/删除。 */
+export function isDataPlazaRepoId(repoId: unknown): boolean {
+  return /^market-/i.test(asString(repoId));
+}

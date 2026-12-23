@@ -1703,16 +1703,20 @@ export function SkillsPanel({
                 <button type="button" style={styles.outlineButton} onClick={() => { void openRepoDetail(repo); }}>
                   {t('commonDetail')}
                 </button>
-                <button type="button" style={styles.outlineButton} onClick={() => setRepoDialog({ mode: 'edit', repo })}>
-                  {t('commonEdit')}
-                </button>
-                <button
-                  type="button"
-                  style={{ ...styles.outlineButton, color: colors.error }}
-                  onClick={() => setConfirmDelete({ kind: 'repo', id: repo.repoId, name: repo.name })}
-                >
-                  {t('commonDelete')}
-                </button>
+                {repo.repoType !== 'install' && (
+                  <>
+                    <button type="button" style={styles.outlineButton} onClick={() => setRepoDialog({ mode: 'edit', repo })}>
+                      {t('commonEdit')}
+                    </button>
+                    <button
+                      type="button"
+                      style={{ ...styles.outlineButton, color: colors.error }}
+                      onClick={() => setConfirmDelete({ kind: 'repo', id: repo.repoId, name: repo.name })}
+                    >
+                      {t('commonDelete')}
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           </div>
