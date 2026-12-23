@@ -51,6 +51,7 @@
 - 单 endpoint 的 `POST { action, params }` 格式，鉴权使用 `Authorization: Bearer <token>`。
 - 默认 `apiUrl` 为 `https://domery.ai/external/abi_shakespeare/openapi/open/skills`（与基础插件及网关路径一致）。如直连文档中的 Dola 环境，可通过插件配置覆盖 `apiUrl`，例如 `https://dola.woa.com/abi_shakespeare/openapi/open/skills`。
 - `connectionId` 在归一化层保存为字符串，调用平台 action 前会转回文档要求的整数。
+- 平台 `semantic_repo_list` 在部分环境对 `repoType=all` 误返回空列表；插件检测到后会改为查询 `user` / `install` / `biz` / `org` 分组并合并去重，因此「全部」也能看到自建与已安装语义库。
 - `params` 中命中 `password` / `secret` / `token` / `credential` / `privateKey` / `accessKey` / `apiKey` 等字段会在返回浏览器和 Agent 前剔除；详情仅显示 `hasPassword`/`passwordSet` 状态。
 - 浏览器侧路由位于 `/api/ai-dashboard/skills/*`，注册在 DSH 的 `connection.fetch` 上，仅本机会话所有者可访问；写请求会校验同源与 `application/json`。
 - token 只保存在 Host 端 `tokenFile`（默认 `~/.dsh/ai-dashboard/token`），不会下发给浏览器。

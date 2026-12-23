@@ -262,6 +262,54 @@ test('makeDomeryApi: action/params 请求格式与 Bearer 头', async () => {
   }
 });
 
+test('semanticRepoList: repoType=all 平台返回空列表时按分组回退并去重', async () => {
+  const calls = [];
+  const api = makeDomeryApi({ apiUrl: 'https://example.test/api', token: 'T', timeoutMs: 1000 }, async (_url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push(body);
+    const repoType = body.params.repoType;
+    if (repoType === 'all') {
+      return new Response(JSON.stringify({ code: 0, data: { list: [], total: 0 } }), { status: 200 });
+    }
+    if (repoType === 'user') {
+      return new Response(JSON.stringify({ code: 0, data: { list: [
+        { id: 'r-1', name: '销售库', repo_type: 'user' },
+      ], total: 1 } }), { status: 200 });
+    }
+    if (repoType === 'install') {
+      return new Response(JSON.stringify({ code: 0, data: { list: [
+        { id: 'market-1', name: '美股库', repo_type: 'user' },
+        // 同一库在多个分组出现时应去重
+        { id: 'r-1', name: '销售库', repo_type: 'user' },
+      ], total: 2 } }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ code: -1, message: 'Downstream service error, HTTP 400' }), { status: 200 });
+  });
+
+  const result = await api.semanticRepoList({ repoType: 'all', pageNo: 1, pageSize: 20 });
+  assert.equal(result.code, 0);
+  assert.equal(result.data.total, 2);
+  assert.equal(result.data.page, 1);
+  assert.equal(result.data.page_size, 20);
+  assert.deepEqual(result.data.list.map((repo) => repo.id), ['r-1', 'market-1']);
+  assert.equal(result.data.list[0].repoGroup, 'user');
+  assert.equal(result.data.list[1].repoGroup, 'install');
+  assert.equal(result.data.mergedFrom.includes('user'), true);
+  assert.equal(result.data.mergedFrom.includes('install'), true);
+  assert.equal(calls[0].params.repoType, 'all');
+  assert.deepEqual(calls.slice(1).map((call) => call.params.repoType), ['user', 'install', 'biz', 'org']);
+
+  calls.length = 0;
+  const userOnly = await makeDomeryApi({ apiUrl: 'https://example.test/api', token: 'T', timeoutMs: 1000 }, async (_url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push(body);
+    return new Response(JSON.stringify({ code: 0, data: { list: [{ repo_id: 'r-2' }], total: 1 } }), { status: 200 });
+  }).semanticRepoList({ repoType: 'user', pageNo: 1, pageSize: 20 });
+  assert.deepEqual(calls, [{ action: 'semantic_repo_list', params: { repoType: 'user', pageNo: 1, pageSize: 20 } }]);
+  assert.equal(userOnly.data.list[0].repo_id, 'r-2');
+  assert.equal(userOnly.data.list[0].repoGroup, 'user');
+});
+
 test('makeDomeryApi: 401 / 业务 code / 鉴权服务 / SSL / 超时 的结构化错误', async () => {
   const errorOf = async (fetchImpl, timeoutMs = 1000) => {
     try {

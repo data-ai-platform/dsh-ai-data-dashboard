@@ -64,6 +64,48 @@ export interface DomeryApi {
   verifyToken(): Promise<DomeryResult>;
 }
 
+function rawRowsOf(data: unknown): unknown[] {
+  if (Array.isArray(data)) return data;
+  if (data === null || typeof data !== 'object') return [];
+  const record = data as Record<string, unknown>;
+  for (const key of ['list', 'records', 'rows', 'repos', 'repoList', 'repo_list', 'items']) {
+    if (Array.isArray(record[key])) return record[key] as unknown[];
+  }
+  return [];
+}
+
+function withRepoGroup(result: DomeryResult, group: string): DomeryResult {
+  const rows = rawRowsOf(result.data);
+  if (rows.length === 0) return result;
+  const tagged = rows.map((entry) => (
+    entry !== null && typeof entry === 'object' && !Array.isArray(entry)
+      ? { ...(entry as Record<string, unknown>), repoGroup: group }
+      : entry
+  ));
+  if (Array.isArray(result.data)) return { ...result, data: tagged };
+  return {
+    ...result,
+    data: { ...(result.data as Record<string, unknown>), list: tagged },
+  };
+}
+
+function rowKeyOf(entry: unknown): string {
+  if (entry === null || typeof entry !== 'object') return String(entry ?? '');
+  const row = entry as Record<string, unknown>;
+  for (const key of ['id', 'repoId', 'repo_id', 'name', 'repoName', 'repo_name']) {
+    const value = row[key];
+    if (typeof value === 'string' && value.trim()) return value.trim();
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  }
+  return JSON.stringify(entry);
+}
+
+function pageNumber(value: unknown, fallback: number, max = 500): number {
+  const number = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(number)) return fallback;
+  return Math.min(Math.max(Math.trunc(number), 1), max);
+}
+
 export function makeDomeryApi(
   config: DomeryClientConfig,
   fetchImpl: typeof fetch = fetch,
@@ -160,7 +202,68 @@ export function makeDomeryApi(
     workspaceFiles: (conversationId) => request('workspace_files', {
       conversation_id: conversationId,
     }),
-    semanticRepoList: (params = {}) => request('semantic_repo_list', params),
+    semanticRepoList: async (params = {}) => {
+      const requestedType = typeof params.repoType === 'string' && params.repoType.trim()
+        ? params.repoType.trim()
+        : 'all';
+      if (requestedType !== 'all') {
+        return withRepoGroup(await request('semantic_repo_list', params), requestedType);
+      }
+
+      let first: DomeryResult | undefined;
+      let firstError: unknown;
+      try {
+        first = await request('semantic_repo_list', { ...params, repoType: 'all' });
+        if (rawRowsOf(first.data).length > 0) return first;
+      } catch (error) {
+        // repoType=all 的请求失败时，继续尝试按分组查询，尽量给出可用列表。
+        firstError = error;
+      }
+
+      // 实测平台 semantic_repo_list 在 repoType=all 时可能返回空列表（即使 user 分组有数据）。
+      // 此时改为查询各分组并合并去重；任一不可用的分组（如当前环境 biz/org 返回 400）忽略。
+      const categories = ['user', 'install', 'biz', 'org'];
+      const settled = await Promise.allSettled(categories.map((repoType) =>
+        request('semantic_repo_list', {
+          ...params,
+          repoType,
+          pageNo: 1,
+          pageSize: 500,
+        })));
+      const merged: unknown[] = [];
+      const seen = new Set<string>();
+      for (let index = 0; index < settled.length; index += 1) {
+        const outcome = settled[index];
+        if (outcome.status !== 'fulfilled') continue;
+        for (const entry of rawRowsOf(outcome.value.data)) {
+          const key = rowKeyOf(entry);
+          if (!key || seen.has(key)) continue;
+          seen.add(key);
+          merged.push(entry !== null && typeof entry === 'object' && !Array.isArray(entry)
+            ? { ...(entry as Record<string, unknown>), repoGroup: categories[index] }
+            : entry);
+        }
+      }
+      if (merged.length === 0) {
+        if (first) return first;
+        if (firstError instanceof Error) throw firstError;
+        throw new DomeryApiError('business', '语义库列表查询失败');
+      }
+      const pageNo = pageNumber(params.pageNo, 1, 10000);
+      const pageSize = pageNumber(params.pageSize, 100, 500);
+      const start = (pageNo - 1) * pageSize;
+      return {
+        code: 0,
+        message: 'success',
+        data: {
+          list: merged.slice(start, start + pageSize),
+          total: merged.length,
+          page: pageNo,
+          page_size: pageSize,
+          mergedFrom: categories,
+        },
+      };
+    },
     semanticRepoDetail: (repoId) => request('semantic_repo_detail', { repoId }),
     semanticRepoCreate: (params) => request('semantic_repo_create', params),
     semanticRepoUpdate: (params) => request('semantic_repo_update', params),

@@ -56,6 +56,17 @@ test('normalizeRepo：详情支持 repo 包装与时间字段', () => {
   assert.equal(repo.updatedAt, '2026-12-23 10:00:00');
 });
 
+test('normalizeRepo：repoType 归一化为小写，并按分组/市场来源区分已安装库', () => {
+  assert.equal(normalizeRepo({ repoId: 'r-1', name: '自建库', repo_type: 'USER' }).repoType, 'user');
+  assert.equal(normalizeRepo({ repoId: 'r-2', name: '安装库', repo_type: 'user', market_repo_id: 'market-1' }).repoType, 'install');
+  assert.equal(normalizeRepo({
+    repoId: 'r-2', name: '安装库', repo_type: 'user', market_repo_id: 'market-1', repoGroup: 'install',
+  }).repoType, 'install');
+  assert.equal(normalizeRepo({
+    repoId: 'r-3', name: '空间共享库', repo_type: 'user', repoGroup: 'biz',
+  }).repoType, 'biz');
+});
+
 test('normalizeConnection / sanitizeParams：剔除密钥并标记 hasPassword', () => {
   assert.deepEqual(
     sanitizeParams({

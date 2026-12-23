@@ -285,11 +285,16 @@ export function normalizeRepo(raw: unknown): SemanticRepo {
     ['repoId', 'repo_id', 'id', 'repoName', 'repo_name', 'name'],
     ['repo', 'library', 'knowledgeRepo'],
   );
+  const repoGroup = firstString(node, ['repoGroup', 'repo_group']).toLowerCase();
+  const rawType = firstString(node, ['repoType', 'repo_type', 'type']).toLowerCase();
+  const repoType = repoGroup || (
+    rawType === 'user' && firstString(node, ['marketRepoId', 'market_repo_id']) ? 'install' : rawType
+  );
   return {
     repoId: firstString(node, ['repoId', 'repo_id', 'id', 'knowledgeRepoId', 'uuid']),
     name: firstString(node, ['name', 'repoName', 'repo_name', 'title', 'label']) || '未命名语义库',
     description: firstString(node, ['desc', 'description', 'repoDesc', 'repo_desc', 'remark']),
-    repoType: firstString(node, ['repoType', 'repo_type', 'type']),
+    repoType,
     owner: firstString(node, ['owner', 'ownerName', 'createUser', 'creator', 'userName', 'uname']),
     createdAt: firstString(node, ['createdAt', 'createTime', 'gmtCreate', 'ctime']),
     updatedAt: firstString(node, ['updatedAt', 'updateTime', 'gmtModified', 'mtime']),
