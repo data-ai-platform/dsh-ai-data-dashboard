@@ -1,0 +1,211 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  cleanRepoType,
+  connectionIdParam,
+  normalizeConnection,
+  normalizeConnectionList,
+  normalizeDatabaseList,
+  normalizeEngines,
+  normalizeRepo,
+  normalizeRepoList,
+  normalizeTableList,
+  normalizeVerifyResult,
+  positiveInt,
+  redactSensitive,
+  sanitizeParams,
+} from '../src/skills.ts';
+
+test('normalizeRepoList：兼容数组、data.list 与字段别名', () => {
+  const fromArray = normalizeRepoList({ code: 0, data: [
+    { repo_id: 'r-1', repo_name: '销售库', repo_desc: '用于销售分析', repo_type: 'user' },
+    { id: 'r-2', name: '无描述库' },
+  ] });
+  assert.deepEqual(fromArray.items.map((repo) => [repo.repoId, repo.name, repo.description]), [
+    ['r-1', '销售库', '用于销售分析'],
+    ['r-2', '无描述库', ''],
+  ]);
+
+  const fromList = normalizeRepoList({
+    code: 0,
+    data: {
+      total: 30,
+      pageNo: 1,
+      pageSize: 20,
+      list: [
+        { repoId: 'r-3', name: '库存库', description: '库存' },
+        { name: '没有 id 的脏数据' },
+      ],
+    },
+  });
+  assert.equal(fromList.total, 30);
+  assert.equal(fromList.pageNo, 1);
+  assert.equal(fromList.pageSize, 20);
+  assert.ok(fromList.hasMore);
+  assert.deepEqual(fromList.items.map((repo) => repo.repoId), ['r-3']);
+});
+
+test('normalizeRepo：详情支持 repo 包装与时间字段', () => {
+  const repo = normalizeRepo({
+    code: 0,
+    data: { repo: { repoId: 'r-9', name: '经营分析', desc: '口径库', repoType: 'user', ownerName: 'alice', updateTime: '2026-12-23 10:00:00' } },
+  });
+  assert.equal(repo.repoId, 'r-9');
+  assert.equal(repo.name, '经营分析');
+  assert.equal(repo.owner, 'alice');
+  assert.equal(repo.updatedAt, '2026-12-23 10:00:00');
+});
+
+test('normalizeConnection / sanitizeParams：剔除密钥并标记 hasPassword', () => {
+  assert.deepEqual(
+    sanitizeParams({
+      host: '10.0.0.1',
+      port: 3306,
+      username: 'readonly',
+      password: 'p@ss',
+      nested: { secret: 's', ok: 1 },
+      list: [{ token: 't', name: 'n' }],
+    }),
+    {
+      host: '10.0.0.1',
+      port: 3306,
+      username: 'readonly',
+      nested: { ok: 1 },
+      list: [{ name: 'n' }],
+    },
+  );
+
+  const connection = normalizeConnection({
+    data: {
+      connectionId: 1001,
+      name: '销售库',
+      description: '生产只读',
+      engineCode: 'MYSQL',
+      authType: 'PASSWORD',
+      params: { host: '10.0.0.1', port: 3306, username: 'readonly', password: 'p@ss' },
+    },
+  });
+  assert.equal(connection.connectionId, '1001');
+  assert.equal(connection.engineCode, 'MYSQL');
+  assert.equal(connection.hasPassword, true);
+  assert.deepEqual(Object.keys(connection.params).sort(), ['host', 'port', 'username']);
+  assert.equal(JSON.stringify(connection).includes('p@ss'), false);
+
+  const redacted = redactSensitive({
+    name: 'x',
+    password: 'plain',
+    hasPassword: true,
+    passwordSet: true,
+    nested: { apiKey: 'k', keep: 'v' },
+  });
+  assert.deepEqual(redacted, {
+    name: 'x',
+    hasPassword: true,
+    passwordSet: true,
+    nested: { keep: 'v' },
+  });
+
+  const list = normalizeConnectionList({
+    code: 0,
+    data: { connections: [{ id: 7, name: '旧字段', datasourceType: 'HIVE', passwordSet: true }] },
+  });
+  assert.equal(list.items.length, 1);
+  assert.equal(list.items[0].connectionId, '7');
+  assert.equal(list.items[0].engineCode, 'HIVE');
+  assert.equal(list.items[0].hasPassword, true);
+});
+
+test('normalizeEngines：支持引擎表单结构、auth 分组与对象映射', () => {
+  const engines = normalizeEngines({
+    code: 0,
+    data: {
+      engines: [{
+        code: 'MYSQL',
+        displayName: 'MySQL',
+        category: 'OLTP',
+        authTypes: ['PASSWORD'],
+        defaultPort: 3306,
+        fields: [
+          { key: 'host', label: 'Host', type: 'STRING', required: true, defaultValue: null },
+          { key: 'port', label: 'Port', type: 'INT', defaultValue: '3306' },
+          { key: 'ssl', label: 'SSL', type: 'BOOL', defaultValue: 'true' },
+        ],
+        auth: [{
+          type: 'PASSWORD',
+          label: '账号密码',
+          fields: [
+            { key: 'username', label: '用户名', required: true },
+            { key: 'password', type: 'PASSWORD', secret: true, required: true },
+          ],
+        }],
+      }],
+    },
+  });
+  assert.equal(engines.length, 1);
+  const [mysql] = engines;
+  assert.equal(mysql.code, 'MYSQL');
+  assert.equal(mysql.name, 'MySQL');
+  assert.equal(mysql.defaultPort, 3306);
+  assert.deepEqual(mysql.authTypes, ['PASSWORD']);
+  assert.equal(mysql.fields.find((field) => field.key === 'port')?.type, 'INT');
+  assert.equal(mysql.fields.find((field) => field.key === 'ssl')?.type, 'BOOL');
+  assert.equal(mysql.auth[0].label, '账号密码');
+  assert.equal(mysql.auth[0].fields.find((field) => field.key === 'password')?.secret, true);
+
+  const mapped = normalizeEngines({
+    data: {
+      HIVE: { name: 'Hive', fields: [{ key: 'host' }] },
+      PRESTO: { displayName: 'Presto' },
+    },
+  });
+  assert.deepEqual(mapped.map((engine) => engine.code).sort(), ['HIVE', 'PRESTO']);
+});
+
+test('normalizeDatabaseList / normalizeTableList：path 与分页字段', () => {
+  const dbs = normalizeDatabaseList({
+    code: 0,
+    data: { total: 2, list: [
+      { name: 'sales_db', path: ['sales_db'], nodeType: 'DATABASE', comment: '销售库' },
+      { schema: 'dw', path: ['sales_db', 'dw'], type: 'SCHEMA' },
+    ] },
+  });
+  assert.equal(dbs.items.length, 2);
+  assert.deepEqual(dbs.items[0].path, ['sales_db']);
+  assert.deepEqual(dbs.items[1].path, ['sales_db', 'dw']);
+  assert.equal(dbs.items[1].name, 'dw');
+  assert.equal(dbs.total, 2);
+
+  const tables = normalizeTableList({
+    code: 0,
+    data: { list: [
+      { tableName: 'orders', tableType: 'TABLE', tableComment: '订单表', path: ['sales_db'] },
+      { name: 'order_view', type: 'VIEW', id: 'v-1' },
+    ] },
+  });
+  assert.deepEqual(tables.items.map((table) => table.tableName), ['orders', 'order_view']);
+  assert.equal(tables.items[0].comment, '订单表');
+  assert.deepEqual(tables.items[0].path, ['sales_db']);
+  assert.equal(tables.items[1].key, 'v-1');
+});
+
+test('normalizeVerifyResult：读取 ok/success/message/latency 与错误', () => {
+  assert.equal(normalizeVerifyResult({ code: 0, data: { success: true, message: 'ok', costMs: 12 } }).ok, true);
+  assert.equal(normalizeVerifyResult({ data: { ok: false, errorMsg: '密码错误' } }).ok, false);
+  assert.match(normalizeVerifyResult({ data: { ok: false, errorMsg: '密码错误' } }).message, /密码错误/);
+  assert.equal(normalizeVerifyResult({ data: { status: 'SUCCESS' } }).ok, true);
+  assert.equal(normalizeVerifyResult({ data: { status: 'FAILED', message: 'timeout' } }).ok, false);
+  assert.equal(normalizeVerifyResult({ data: true }).ok, true);
+  assert.equal(normalizeVerifyResult({ data: {} }).ok, true);
+});
+
+test('参数归一化辅助函数', () => {
+  assert.equal(connectionIdParam('1001'), 1001);
+  assert.equal(connectionIdParam('001'), 1);
+  assert.equal(connectionIdParam('conn-1'), 'conn-1');
+  assert.equal(connectionIdParam(12), 12);
+  assert.equal(positiveInt('20', 100), 20);
+  assert.equal(positiveInt('0', 100), 100);
+  assert.equal(positiveInt('9999', 100, 500), 500);
+  assert.equal(cleanRepoType('USER'), 'user');
+  assert.equal(cleanRepoType('bad'), 'all');
+});

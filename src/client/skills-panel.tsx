@@ -1,0 +1,2216 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
+import {
+  asRecord,
+  asString,
+  normalizeConnection,
+  normalizeConnectionList,
+  normalizeDatabaseList,
+  normalizeEngines,
+  normalizeRepo,
+  normalizeRepoList,
+  normalizeTableList,
+  normalizeVerifyResult,
+  REPO_TYPES,
+  type ConnectionEngine,
+  type DataConnection,
+  type DatabaseNode,
+  type EngineField,
+  type RepoType,
+  type SemanticRepo,
+  type TableNode,
+  type VerifyResult,
+} from '../skills.ts';
+
+export type Translate = (key: string, params?: Record<string, unknown>) => string;
+
+const REPO_PAGE_SIZE = 20;
+const ITEM_PAGE_SIZE = 50;
+
+const colors = {
+  text: 'var(--dsw-alias-label-primary, #1f2329)',
+  muted: 'var(--dsw-alias-label-secondary, #6b7280)',
+  border: 'var(--dsw-alias-border-l1)',
+  borderStrong: 'var(--dsw-alias-border-l2)',
+  layer1: 'var(--dsw-alias-bg-layer-1)',
+  layer2: 'var(--dsw-alias-bg-layer-2)',
+  brand: 'var(--dsw-alias-brand-primary)',
+  error: 'var(--dsw-alias-state-error-primary, #dc2626)',
+  success: 'var(--dsw-alias-state-success-primary, #15803d)',
+  radius: 'var(--dsw-radius-md, 10px)',
+};
+
+const styles = {
+  page: {
+    boxSizing: 'border-box',
+    height: '100%',
+    minHeight: 0,
+    overflowY: 'auto',
+    padding: '18px 24px 40px',
+    color: colors.text,
+  } as CSSProperties,
+  inner: { maxWidth: 1080, margin: '0 auto' } as CSSProperties,
+  sectionHead: {
+    display: 'flex',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+    flexWrap: 'wrap',
+    marginBottom: 14,
+  } as CSSProperties,
+  h2: { margin: '0 0 4px', fontSize: 19, fontWeight: 600 } as CSSProperties,
+  hint: { margin: 0, fontSize: 12, lineHeight: '18px', color: colors.muted } as CSSProperties,
+  actions: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } as CSSProperties,
+  toolbar: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 } as CSSProperties,
+  card: {
+    border: `1px solid ${colors.border}`,
+    borderRadius: colors.radius,
+    background: colors.layer1,
+    padding: '12px 14px',
+    fontSize: 13,
+    lineHeight: 1.55,
+  } as CSSProperties,
+  itemCard: {
+    border: `1px solid ${colors.border}`,
+    borderRadius: colors.radius,
+    background: colors.layer1,
+    padding: '12px 14px',
+    marginBottom: 10,
+    fontSize: 13,
+    lineHeight: 1.5,
+  } as CSSProperties,
+  itemCardActive: {
+    borderColor: colors.brand,
+    boxShadow: 'inset 3px 0 0 var(--dsw-alias-brand-primary)',
+  } as CSSProperties,
+  row: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } as CSSProperties,
+  between: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' } as CSSProperties,
+  badge: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    borderRadius: 999,
+    padding: '1px 8px',
+    fontSize: 11,
+    lineHeight: '18px',
+    background: colors.layer2,
+    color: colors.muted,
+    whiteSpace: 'nowrap',
+  } as CSSProperties,
+  mono: {
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+    fontSize: 12,
+    wordBreak: 'break-all',
+  } as CSSProperties,
+  desc: { margin: '6px 0 0', color: colors.muted, fontSize: 12.5, lineHeight: '19px', whiteSpace: 'pre-wrap', wordBreak: 'break-word' } as CSSProperties,
+  meta: { marginTop: 6, display: 'flex', gap: '4px 12px', flexWrap: 'wrap', color: colors.muted, fontSize: 11.5 } as CSSProperties,
+  button: {
+    border: `0.5px solid ${colors.borderStrong}`,
+    borderRadius: 999,
+    background: colors.layer2,
+    color: colors.text,
+    cursor: 'pointer',
+    fontFamily: 'inherit',
+    fontSize: 12,
+    lineHeight: '20px',
+    padding: '3px 11px',
+    whiteSpace: 'nowrap',
+  } as CSSProperties,
+  primaryButton: {
+    border: '0.5px solid transparent',
+    borderRadius: 7,
+    background: colors.brand,
+    color: 'var(--dsw-alias-label-primary-foreground, #fff)',
+    cursor: 'pointer',
+    fontFamily: 'inherit',
+    fontSize: 12,
+    lineHeight: '20px',
+    padding: '5px 12px',
+    whiteSpace: 'nowrap',
+  } as CSSProperties,
+  dangerButton: {
+    border: '0.5px solid var(--dsw-alias-state-error-primary, #dc2626)',
+    borderRadius: 7,
+    background: 'transparent',
+    color: colors.error,
+    cursor: 'pointer',
+    fontFamily: 'inherit',
+    fontSize: 12,
+    lineHeight: '20px',
+    padding: '5px 12px',
+    whiteSpace: 'nowrap',
+  } as CSSProperties,
+  outlineButton: {
+    border: `0.5px solid ${colors.borderStrong}`,
+    background: 'transparent',
+    color: 'inherit',
+    borderRadius: 7,
+    padding: '4px 10px',
+    fontSize: 12,
+    lineHeight: '20px',
+    cursor: 'pointer',
+    textDecoration: 'none',
+    flex: 'none',
+    whiteSpace: 'nowrap',
+  } as CSSProperties,
+  input: {
+    boxSizing: 'border-box',
+    width: '100%',
+    border: `1px solid ${colors.borderStrong}`,
+    borderRadius: 7,
+    background: colors.layer1,
+    color: colors.text,
+    fontFamily: 'inherit',
+    fontSize: 13,
+    lineHeight: '20px',
+    padding: '6px 9px',
+    outline: 'none',
+  } as CSSProperties,
+  inlineInput: {
+    boxSizing: 'border-box',
+    width: 220,
+    maxWidth: '100%',
+    border: `1px solid ${colors.borderStrong}`,
+    borderRadius: 7,
+    background: colors.layer1,
+    color: colors.text,
+    fontFamily: 'inherit',
+    fontSize: 13,
+    lineHeight: '20px',
+    padding: '5px 9px',
+    outline: 'none',
+  } as CSSProperties,
+  select: {
+    border: `1px solid ${colors.borderStrong}`,
+    borderRadius: 7,
+    background: colors.layer1,
+    color: colors.text,
+    fontFamily: 'inherit',
+    fontSize: 13,
+    lineHeight: '20px',
+    padding: '5px 8px',
+    outline: 'none',
+    maxWidth: '100%',
+  } as CSSProperties,
+  textarea: {
+    boxSizing: 'border-box',
+    width: '100%',
+    minHeight: 90,
+    border: `1px solid ${colors.borderStrong}`,
+    borderRadius: 7,
+    background: colors.layer1,
+    color: colors.text,
+    fontFamily: 'inherit',
+    fontSize: 13,
+    lineHeight: '20px',
+    padding: '7px 9px',
+    resize: 'vertical',
+    outline: 'none',
+  } as CSSProperties,
+  codeArea: {
+    boxSizing: 'border-box',
+    width: '100%',
+    minHeight: 110,
+    border: `1px solid ${colors.borderStrong}`,
+    borderRadius: 7,
+    background: colors.layer2,
+    color: colors.text,
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+    fontSize: 12,
+    lineHeight: '18px',
+    padding: '7px 9px',
+    resize: 'vertical',
+    outline: 'none',
+  } as CSSProperties,
+  errorBox: {
+    border: `1px solid color-mix(in srgb, ${colors.error} 35%, transparent)`,
+    borderRadius: 8,
+    padding: '8px 11px',
+    color: colors.error,
+    fontSize: 12.5,
+    lineHeight: '19px',
+    background: 'color-mix(in srgb, var(--dsw-alias-state-error-primary, #dc2626) 7%, transparent)',
+    whiteSpace: 'pre-wrap',
+    wordBreak: 'break-word',
+  } as CSSProperties,
+  noticeBar: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    borderRadius: 8,
+    padding: '8px 11px',
+    marginBottom: 12,
+    fontSize: 12.5,
+    lineHeight: '19px',
+    border: `1px solid ${colors.borderStrong}`,
+    background: colors.layer2,
+  } as CSSProperties,
+  empty: {
+    border: `1px dashed ${colors.borderStrong}`,
+    borderRadius: colors.radius,
+    padding: '30px 20px',
+    textAlign: 'center',
+    color: colors.muted,
+    fontSize: 13,
+  } as CSSProperties,
+  tableHead: {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(120px, 1fr) 100px minmax(120px, 1.1fr) minmax(140px, 1.6fr)',
+    gap: 10,
+    padding: '6px 10px',
+    color: colors.muted,
+    fontSize: 11.5,
+    borderBottom: `1px solid ${colors.border}`,
+  } as CSSProperties,
+  tableRow: {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(120px, 1fr) 100px minmax(120px, 1.1fr) minmax(140px, 1.6fr)',
+    gap: 10,
+    alignItems: 'center',
+    padding: '8px 10px',
+    borderBottom: `1px solid ${colors.border}`,
+    fontSize: 12.5,
+  } as CSSProperties,
+  field: { display: 'grid', gap: 4, marginBottom: 12 } as CSSProperties,
+  label: { fontSize: 12.5, fontWeight: 500 } as CSSProperties,
+  overlay: {
+    position: 'fixed',
+    inset: 0,
+    zIndex: 1000,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: '24px 16px',
+    background: 'color-mix(in srgb, var(--dsw-alias-bg-base) 68%, transparent)',
+    backdropFilter: 'blur(3px)',
+  } as CSSProperties,
+  modal: {
+    boxSizing: 'border-box',
+    width: 'min(560px, 100%)',
+    maxHeight: 'min(86vh, 820px)',
+    overflowY: 'auto',
+    border: `1px solid ${colors.borderStrong}`,
+    borderRadius: 12,
+    background: colors.layer1,
+    color: colors.text,
+    padding: '16px 18px',
+    boxShadow: '0 12px 40px rgba(0,0,0,.18)',
+  } as CSSProperties,
+  modalWide: { width: 'min(720px, 100%)' } as CSSProperties,
+  modalHead: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 14 } as CSSProperties,
+  modalTitle: { margin: 0, fontSize: 15, fontWeight: 600 } as CSSProperties,
+  modalClose: {
+    width: 28,
+    height: 28,
+    border: 'none',
+    borderRadius: 6,
+    background: 'transparent',
+    color: colors.muted,
+    cursor: 'pointer',
+    fontSize: 18,
+    lineHeight: '24px',
+  } as CSSProperties,
+  modalFoot: { display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap', marginTop: 16 } as CSSProperties,
+  tabBar: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 2,
+    padding: '0 20px',
+    borderBottom: `1px solid ${colors.border}`,
+    overflowX: 'auto',
+    flex: 'none',
+    background: colors.layer1,
+  } as CSSProperties,
+  tab: {
+    border: 'none',
+    borderBottom: '2px solid transparent',
+    background: 'transparent',
+    color: colors.muted,
+    cursor: 'pointer',
+    fontFamily: 'inherit',
+    fontSize: 13,
+    lineHeight: '20px',
+    padding: '9px 12px',
+    whiteSpace: 'nowrap',
+  } as CSSProperties,
+  tabActive: {
+    borderBottomColor: colors.brand,
+    color: colors.text,
+    fontWeight: 600,
+  } as CSSProperties,
+  pager: { display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, marginTop: 12, color: colors.muted, fontSize: 12 } as CSSProperties,
+  accountBar: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
+    padding: '8px 20px',
+    borderBottom: `1px solid ${colors.border}`,
+    background: colors.layer1,
+    color: colors.text,
+    fontSize: 12.5,
+    flex: 'none',
+  } as CSSProperties,
+};
+
+class ApiRequestError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(message: string, status: number, code: string) {
+    super(message);
+    this.name = 'ApiRequestError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+function errorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  return String(error);
+}
+
+async function skillsRequest<T>(
+  path: string,
+  options: {
+    method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+    query?: Record<string, string | number | undefined>;
+    body?: unknown;
+    signal?: AbortSignal;
+  } = {},
+): Promise<T> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(options.query ?? {})) {
+    if (value === undefined || value === '') continue;
+    params.set(key, String(value));
+  }
+  const queryText = params.toString();
+  const method = options.method ?? 'GET';
+  const response = await fetch(`/api/ai-dashboard/skills/${path}${queryText ? `?${queryText}` : ''}`, {
+    method,
+    headers: options.body !== undefined ? { 'content-type': 'application/json' } : undefined,
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    signal: options.signal,
+  });
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+  if (!response.ok) {
+    const root = asRecord(payload);
+    const error = asRecord(root.error);
+    throw new ApiRequestError(
+      asString(error.message) || asString(root.message) || `HTTP ${response.status}`,
+      response.status,
+      asString(error.code),
+    );
+  }
+  return asRecord(payload).data as T;
+}
+
+function skillsQuery<T>(path: string, query: Record<string, string | number | undefined>, signal?: AbortSignal): Promise<T> {
+  return skillsRequest<T>(path, { query, signal });
+}
+
+type LoginStatus = 'signed_in' | 'signed_out' | 'pending' | 'failed' | 'expired';
+type LoginState = {
+  signedIn: boolean;
+  status: LoginStatus;
+  authorizeUrl?: string;
+  detail?: string;
+};
+
+async function platformLoginApi(action: 'start' | 'check', locale?: string): Promise<LoginState> {
+  const response = await fetch('/api/ai-dashboard/oauth/login', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(locale ? { action, locale } : { action }),
+  });
+  const payload = await response.json().catch(() => null) as Record<string, unknown> | null;
+  if (!response.ok) {
+    const error = asString(payload?.error);
+    throw new Error(error || `HTTP ${response.status}`);
+  }
+  const status = asString(payload?.status);
+  return {
+    signedIn: payload?.signedIn === true,
+    status: status === 'signed_in' || status === 'signed_out' || status === 'pending'
+      || status === 'failed' || status === 'expired' ? status : 'signed_out',
+    authorizeUrl: typeof payload?.authorizeUrl === 'string' ? payload.authorizeUrl : undefined,
+    detail: typeof payload?.detail === 'string' ? payload.detail : undefined,
+  };
+}
+
+function loginStatusText(state: LoginState | undefined, t: Translate): string {
+  if (!state) return t('loginCheckingStatus');
+  if (state.status === 'pending') return state.signedIn ? t('loginReauthorizing') : t('loginWaiting');
+  if (state.status === 'signed_in' || state.signedIn) return t('loginSignedIn');
+  if (state.status === 'failed') return t('loginFailed');
+  if (state.status === 'expired') return t('loginExpired');
+  return t('loginSignedOut');
+}
+
+function loginStatusColor(state: LoginState | undefined): string {
+  if (!state) return 'var(--dsw-alias-state-idle-primary, #9ca3af)';
+  if (state.status === 'failed' || state.status === 'expired') return colors.error;
+  if (state.signedIn) return colors.success;
+  return 'var(--dsw-alias-state-idle-primary, #9ca3af)';
+}
+
+function usePlatformLogin(getLocaleId?: () => string | undefined) {
+  const [state, setState] = useState<LoginState>();
+  const [error, setError] = useState('');
+  const [starting, setStarting] = useState(false);
+
+  const check = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const result = await platformLoginApi('check', getLocaleId?.());
+      if (!signal?.aborted) {
+        setState(result);
+        setError('');
+      }
+    } catch (reason) {
+      if (!signal?.aborted) setError(errorMessage(reason));
+    }
+  }, [getLocaleId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void check(controller.signal);
+    const recheck = () => {
+      if (document.visibilityState === 'visible') void check(controller.signal);
+    };
+    window.addEventListener('focus', recheck);
+    document.addEventListener('visibilitychange', recheck);
+    return () => {
+      controller.abort();
+      window.removeEventListener('focus', recheck);
+      document.removeEventListener('visibilitychange', recheck);
+    };
+  }, [check]);
+
+  useEffect(() => {
+    if (state?.status !== 'pending') return undefined;
+    const controller = new AbortController();
+    const timer = window.setInterval(() => { void check(controller.signal); }, 2000);
+    return () => {
+      window.clearInterval(timer);
+      controller.abort();
+    };
+  }, [state?.status, check]);
+
+  async function startLogin() {
+    const desktop = 'dshDesktop' in window;
+    const tab = desktop ? null : window.open('about:blank', '_blank');
+    if (tab) tab.opener = null;
+    setStarting(true);
+    setError('');
+    try {
+      const result = await platformLoginApi('start', getLocaleId?.());
+      setState(result);
+      if (!result.authorizeUrl) {
+        tab?.close();
+        setError('no_authorize_url');
+        return;
+      }
+      if (desktop) {
+        window.open(result.authorizeUrl, '_blank', 'noopener,noreferrer');
+      } else if (tab && !tab.closed) {
+        tab.location.replace(result.authorizeUrl);
+      } else {
+        window.open(result.authorizeUrl, '_blank', 'noopener,noreferrer');
+      }
+    } catch (reason) {
+      tab?.close();
+      setError(errorMessage(reason));
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  return { state, error, starting, startLogin, recheck: () => { void check(); } };
+}
+
+export function PlatformAccountBar({
+  t,
+  getLocaleId,
+}: {
+  t: Translate;
+  getLocaleId?: () => string | undefined;
+}) {
+  const { state, error, starting, startLogin } = usePlatformLogin(getLocaleId);
+  const pending = state?.status === 'pending' && !!state.authorizeUrl;
+  return (
+    <div style={styles.accountBar} aria-label={t('accountLabel')}>
+      <span
+        role="status"
+        aria-live="polite"
+        style={{ display: 'inline-flex', alignItems: 'center', gap: 7, color: colors.muted }}
+      >
+        <span style={{
+          width: 7,
+          height: 7,
+          borderRadius: '50%',
+          background: loginStatusColor(state),
+          flex: 'none',
+        }} />
+        {loginStatusText(state, t)}
+      </span>
+      <span style={{ color: colors.muted }}>· {t('dashboardAccountHint')}</span>
+      {pending ? (
+        <a style={styles.outlineButton} href={state?.authorizeUrl} target="_blank" rel="noopener noreferrer">
+          {t('loginOpenAuthorize')}
+        </a>
+      ) : (
+        <button
+          type="button"
+          style={styles.button}
+          disabled={starting || !state}
+          onClick={() => { void startLogin(); }}
+        >
+          {!state
+            ? t('loginChecking')
+            : starting
+              ? t('loginStarting')
+              : state.signedIn ? t('loginReauthorize') : t('loginSignIn')}
+        </button>
+      )}
+      {error && (
+        <span role="alert" style={{ color: colors.error }}>
+          {error === 'no_authorize_url' ? t('loginNoAuthorizeUrl') : t('loginFailed')}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function Modal({
+  title,
+  onClose,
+  t,
+  children,
+  wide = false,
+}: {
+  title: string;
+  onClose: () => void;
+  t: Translate;
+  children: ReactNode;
+  wide?: boolean;
+}) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  return (
+    <div
+      style={styles.overlay}
+      onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        style={{ ...styles.modal, ...(wide ? styles.modalWide : {}) }}
+      >
+        <div style={styles.modalHead}>
+          <h3 style={styles.modalTitle}>{title}</h3>
+          <button type="button" style={styles.modalClose} aria-label={t('commonClose')} onClick={onClose}>×</button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function Field({
+  label,
+  required = false,
+  hint,
+  children,
+}: {
+  label: string;
+  required?: boolean;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <label style={styles.field}>
+      <span style={styles.label}>{label}{required ? ' *' : ''}</span>
+      {children}
+      {hint && <span style={{ fontSize: 11.5, lineHeight: '17px', color: colors.muted }}>{hint}</span>}
+    </label>
+  );
+}
+
+function NoticeBar({ notice, onClose, t }: { notice: { tone: 'ok' | 'error'; text: string }; onClose: () => void; t: Translate }) {
+  return (
+    <div
+      role={notice.tone === 'error' ? 'alert' : 'status'}
+      style={{
+        ...styles.noticeBar,
+        ...(notice.tone === 'error' ? { color: colors.error } : {}),
+      }}
+    >
+      <span style={{ minWidth: 0, wordBreak: 'break-word' }}>{notice.text}</span>
+      <button type="button" style={{ ...styles.button, flex: 'none' }} onClick={onClose}>{t('commonDismiss')}</button>
+    </div>
+  );
+}
+
+function Pagination({
+  pageNo,
+  total,
+  hasMore,
+  onPage,
+  t,
+}: {
+  pageNo: number;
+  total?: number;
+  hasMore: boolean;
+  onPage: (next: number) => void;
+  t: Translate;
+}) {
+  return (
+    <div style={styles.pager}>
+      {total !== undefined && <span>{t('paginationTotal', { total })}</span>}
+      <button type="button" style={styles.button} disabled={pageNo <= 1} onClick={() => onPage(pageNo - 1)}>
+        {t('paginationPrev')}
+      </button>
+      <span>{t('paginationPage', { page: pageNo })}</span>
+      <button type="button" style={styles.button} disabled={!hasMore} onClick={() => onPage(pageNo + 1)}>
+        {t('paginationNext')}
+      </button>
+    </div>
+  );
+}
+
+function DetailRow({ label, children, mono = false }: { label: string; children: ReactNode; mono?: boolean }) {
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '110px minmax(0, 1fr)', gap: 10, padding: '5px 0', borderBottom: `1px solid ${colors.border}`, fontSize: 12.5 }}>
+      <span style={{ color: colors.muted }}>{label}</span>
+      <span style={mono ? styles.mono : { wordBreak: 'break-word' }}>{children}</span>
+    </div>
+  );
+}
+
+function repoTypeLabel(type: string, t: Translate): string {
+  switch (type) {
+    case 'user': return t('repoTypeUser');
+    case 'install': return t('repoTypeInstall');
+    case 'biz': return t('repoTypeBiz');
+    case 'org': return t('repoTypeOrg');
+    case 'all': return t('repoTypeAll');
+    default: return type || t('repoTypeUnknown');
+  }
+}
+
+function formatTime(value: string): string {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  try {
+    return date.toLocaleString();
+  } catch {
+    return value;
+  }
+}
+
+function RepoDialog({
+  t,
+  mode,
+  initial,
+  onClose,
+  onSubmit,
+}: {
+  t: Translate;
+  mode: 'create' | 'edit';
+  initial?: SemanticRepo;
+  onClose: () => void;
+  onSubmit: (values: { repoId?: string; name: string; desc: string }) => Promise<void>;
+}) {
+  const [name, setName] = useState(initial?.name ?? '');
+  const [desc, setDesc] = useState(initial?.description ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setError(t('validationNameRequired'));
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await onSubmit({ ...(initial?.repoId ? { repoId: initial.repoId } : {}), name: trimmed, desc: desc.trim() });
+      onClose();
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title={t(mode === 'create' ? 'repoDialogCreate' : 'repoDialogEdit')} onClose={onClose} t={t}>
+      <form onSubmit={(event) => { void submit(event); }}>
+        <Field label={t('repoNameLabel')} required>
+          <input
+            style={styles.input}
+            value={name}
+            autoFocus
+            maxLength={128}
+            onChange={(event) => setName(event.target.value)}
+            placeholder={t('repoNamePlaceholder')}
+          />
+        </Field>
+        <Field label={t('repoDescLabel')}>
+          <textarea
+            style={styles.textarea}
+            value={desc}
+            rows={4}
+            onChange={(event) => setDesc(event.target.value)}
+            placeholder={t('repoDescPlaceholder')}
+          />
+        </Field>
+        {error && <div role="alert" style={styles.errorBox}>{error}</div>}
+        <div style={styles.modalFoot}>
+          <button type="button" style={styles.outlineButton} onClick={onClose} disabled={busy}>{t('commonCancel')}</button>
+          <button type="submit" style={styles.primaryButton} disabled={busy}>
+            {busy ? t('commonSaving') : t(mode === 'create' ? 'commonCreate' : 'commonSave')}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function fieldsFor(engine: ConnectionEngine | undefined, authType: string): EngineField[] {
+  if (!engine) return [];
+  const group = engine.auth.find((item) => item.type === authType);
+  const merged = [...engine.fields, ...(group?.fields ?? [])];
+  const seen = new Set<string>();
+  const out: EngineField[] = [];
+  for (const field of merged) {
+    if (!field.key || seen.has(field.key)) continue;
+    seen.add(field.key);
+    out.push(field);
+  }
+  return out;
+}
+
+function fieldDefault(field: EngineField): unknown {
+  if (field.type === 'BOOL') {
+    if (field.defaultValue === true || field.defaultValue === 'true' || field.defaultValue === 1) return true;
+    return false;
+  }
+  if (field.type === 'INT') {
+    if (field.defaultValue === null || field.defaultValue === undefined || field.defaultValue === '') return '';
+    const number = Number(field.defaultValue);
+    return Number.isFinite(number) ? number : '';
+  }
+  if (field.defaultValue === null || field.defaultValue === undefined) return '';
+  return field.defaultValue;
+}
+
+function defaultParams(fields: EngineField[], existing: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...existing };
+  for (const field of fields) {
+    if (out[field.key] === undefined) out[field.key] = fieldDefault(field);
+  }
+  return out;
+}
+
+function ConnectionDialog({
+  t,
+  mode,
+  initial,
+  engines,
+  enginesLoading,
+  enginesError,
+  onRetryEngines,
+  onClose,
+  onSubmit,
+  onTest,
+  requestId,
+}: {
+  t: Translate;
+  mode: 'create' | 'edit';
+  initial?: DataConnection;
+  engines: ConnectionEngine[];
+  enginesLoading: boolean;
+  enginesError: string;
+  onRetryEngines: () => void;
+  onClose: () => void;
+  onSubmit: (payload: Record<string, unknown>) => Promise<void>;
+  onTest: (payload: Record<string, unknown>) => Promise<VerifyResult>;
+  requestId?: string;
+}) {
+  const [name, setName] = useState(initial?.name ?? '');
+  const [description, setDescription] = useState(initial?.description ?? '');
+  const [engineCode, setEngineCode] = useState(initial?.engineCode ?? '');
+  const [authType, setAuthType] = useState(initial?.authType ?? '');
+  const [params, setParams] = useState<Record<string, unknown>>(initial?.params ?? {});
+  const [paramsText, setParamsText] = useState(JSON.stringify(initial?.params ?? {}, null, 2));
+  const [editParams, setEditParams] = useState(mode === 'create');
+  const [engineChanged, setEngineChanged] = useState(false);
+  const [authChanged, setAuthChanged] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [error, setError] = useState('');
+  const [testError, setTestError] = useState('');
+  const [testResult, setTestResult] = useState<VerifyResult>();
+  const initializedRef = useRef(false);
+
+  const selectedEngine = useMemo(
+    () => engines.find((engine) => engine.code === engineCode) ?? (mode === 'create' ? engines[0] : undefined),
+    [engines, engineCode, mode],
+  );
+  const activeFields = useMemo(() => fieldsFor(selectedEngine, authType), [selectedEngine, authType]);
+
+  useEffect(() => {
+    if (!engineCode && engines.length > 0) setEngineCode(engines[0].code);
+  }, [engines, engineCode]);
+
+  useEffect(() => {
+    if (!selectedEngine) return;
+    if (selectedEngine.authTypes.length === 0) return;
+    if (!authType || !selectedEngine.authTypes.includes(authType)) {
+      setAuthType(initial?.authType || selectedEngine.authTypes[0]);
+    }
+  }, [selectedEngine, authType, initial?.authType]);
+
+  useEffect(() => {
+    if (initializedRef.current || !selectedEngine) return;
+    initializedRef.current = true;
+    const fields = fieldsFor(selectedEngine, authType || selectedEngine.authTypes[0] || '');
+    setParams((current) => defaultParams(fields, { ...(initial?.params ?? {}), ...current }));
+    if (!authType && selectedEngine.authTypes[0]) setAuthType(selectedEngine.authTypes[0]);
+  }, [selectedEngine, authType, initial?.params]);
+
+  function changeEngine(nextCode: string) {
+    setEngineCode(nextCode);
+    setEngineChanged(true);
+    setTestResult(undefined);
+    setTestError('');
+    const engine = engines.find((item) => item.code === nextCode);
+    const nextAuth = engine?.authTypes[0] ?? '';
+    setAuthType(nextAuth);
+    setParams(defaultParams(fieldsFor(engine, nextAuth), {}));
+    setParamsText(JSON.stringify(defaultParams(fieldsFor(engine, nextAuth), {}), null, 2));
+    setEditParams(true);
+  }
+
+  function changeAuth(nextAuth: string) {
+    setAuthType(nextAuth);
+    setAuthChanged(true);
+    setTestResult(undefined);
+    setTestError('');
+    setParams((current) => defaultParams(fieldsFor(selectedEngine, nextAuth), current));
+    setEditParams(true);
+  }
+
+  function setParam(key: string, value: unknown) {
+    setParams((current) => ({ ...current, [key]: value }));
+  }
+
+  function builtPayload(forTest: boolean): { payload?: Record<string, unknown>; error?: string } {
+    if (!forTest || !(mode === 'edit' && !editParams && initial?.connectionId)) {
+      // 继续校验
+    } else {
+      return { payload: { connectionId: initial.connectionId } };
+    }
+    const trimmedName = name.trim();
+    const trimmedCode = engineCode.trim() || selectedEngine?.code || '';
+    if (!trimmedName) return { error: t('validationNameRequired') };
+    if (!trimmedCode) return { error: t('validationEngineRequired') };
+
+    let builtParams: Record<string, unknown> | undefined;
+    if (editParams) {
+      if (activeFields.length > 0) {
+        builtParams = {};
+        for (const field of activeFields) {
+          const value = params[field.key];
+          const blank = value === undefined || value === null || value === '';
+          if (blank) {
+            if (field.type === 'PASSWORD' || field.secret) {
+              if (mode === 'create' && field.required) {
+                return { error: t('validationParamRequired', { name: field.label }) };
+              }
+              delete builtParams[field.key];
+              continue;
+            }
+            if (field.required) return { error: t('validationParamRequired', { name: field.label }) };
+            delete builtParams[field.key];
+            continue;
+          }
+          if (field.type === 'INT') {
+            const number = Number(value);
+            if (!Number.isFinite(number)) return { error: t('validationParamNumber', { name: field.label }) };
+            builtParams[field.key] = number;
+          } else if (field.type === 'BOOL') {
+            builtParams[field.key] = Boolean(value);
+          }
+        }
+      } else {
+        let parsed: unknown;
+        try {
+          parsed = paramsText.trim() ? JSON.parse(paramsText) : {};
+        } catch {
+          return { error: t('validationParamsJson') };
+        }
+        if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          return { error: t('validationParamsObject') };
+        }
+        builtParams = parsed as Record<string, unknown>;
+      }
+    }
+
+    if (forTest) {
+      return {
+        payload: {
+          name: trimmedName,
+          engineCode: trimmedCode,
+          ...(authType.trim() ? { authType: authType.trim() } : {}),
+          ...(builtParams !== undefined ? { params: builtParams } : {}),
+        },
+      };
+    }
+
+    if (mode === 'create') {
+      return {
+        payload: {
+          name: trimmedName,
+          ...(description.trim() ? { description: description.trim() } : {}),
+          engineCode: trimmedCode,
+          ...(authType.trim() ? { authType: authType.trim() } : {}),
+          ...(builtParams !== undefined ? { params: builtParams } : {}),
+          ...(requestId ? { requestId } : {}),
+        },
+      };
+    }
+
+    return {
+      payload: {
+        connectionId: initial?.connectionId,
+        name: trimmedName,
+        description: description.trim(),
+        engineCode: trimmedCode,
+        ...(authType.trim() ? { authType: authType.trim() } : {}),
+        ...(editParams && builtParams !== undefined ? { params: builtParams } : {}),
+        ...(engineChanged || authChanged ? { confirm: true } : {}),
+      },
+    };
+  }
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const built = builtPayload(false);
+    if (built.error || !built.payload) {
+      setError(built.error || t('commonRequestFailed'));
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await onSubmit(built.payload);
+      onClose();
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function testConnection() {
+    const built = builtPayload(true);
+    if (built.error || !built.payload) {
+      setTestError(built.error || t('commonRequestFailed'));
+      return;
+    }
+    setTesting(true);
+    setTestError('');
+    setTestResult(undefined);
+    try {
+      const result = await onTest(built.payload);
+      setTestResult(result);
+    } catch (reason) {
+      setTestError(errorMessage(reason));
+    } finally {
+      setTesting(false);
+    }
+  }
+
+  const hasSchema = activeFields.length > 0;
+  const authChoices = selectedEngine?.authTypes ?? [];
+
+  return (
+    <Modal title={t(mode === 'create' ? 'connDialogCreate' : 'connDialogEdit')} onClose={onClose} t={t} wide>
+      <form onSubmit={(event) => { void submit(event); }}>
+        <Field label={t('connNameLabel')} required>
+          <input
+            style={styles.input}
+            value={name}
+            autoFocus
+            maxLength={128}
+            onChange={(event) => setName(event.target.value)}
+            placeholder={t('connNamePlaceholder')}
+          />
+        </Field>
+        <Field label={t('connDescLabel')}>
+          <textarea
+            style={styles.textarea}
+            value={description}
+            rows={2}
+            onChange={(event) => setDescription(event.target.value)}
+            placeholder={t('connDescPlaceholder')}
+          />
+        </Field>
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 12 }}>
+          <Field label={t('connEngineLabel')} required hint={enginesError ? t('connEnginesErrorHint') : undefined}>
+            {engines.length > 0 && !enginesError ? (
+              <select
+                style={styles.select}
+                value={engineCode}
+                onChange={(event) => changeEngine(event.target.value)}
+              >
+                {!engineCode && <option value="">{t('connEnginePlaceholder')}</option>}
+                {engines.map((engine) => (
+                  <option key={engine.code} value={engine.code}>{engine.name} ({engine.code})</option>
+                ))}
+              </select>
+            ) : (
+              <input
+                style={styles.input}
+                value={engineCode}
+                onChange={(event) => {
+                  setEngineCode(event.target.value);
+                  setEngineChanged(true);
+                }}
+                placeholder={t('connEngineCodePlaceholder')}
+              />
+            )}
+          </Field>
+          <Field label={t('connAuthLabel')}>
+            {authChoices.length > 0 ? (
+              <select
+                style={styles.select}
+                value={authType}
+                onChange={(event) => changeAuth(event.target.value)}
+              >
+                {authChoices.map((auth) => {
+                  const group = selectedEngine?.auth.find((item) => item.type === auth);
+                  return <option key={auth} value={auth}>{group?.label || auth}</option>;
+                })}
+              </select>
+            ) : (
+              <input
+                style={styles.input}
+                value={authType}
+                onChange={(event) => {
+                  setAuthType(event.target.value);
+                  setAuthChanged(true);
+                }}
+                placeholder={t('connAuthPlaceholder')}
+              />
+            )}
+          </Field>
+        </div>
+
+        {enginesLoading && <div style={{ ...styles.hint, marginBottom: 10 }}>{t('connEnginesLoading')}</div>}
+        {enginesError && (
+          <div style={{ ...styles.errorBox, marginBottom: 12 }}>
+            {enginesError}
+            <button type="button" style={{ ...styles.outlineButton, marginInlineStart: 8 }} onClick={onRetryEngines}>
+              {t('commonRetry')}
+            </button>
+          </div>
+        )}
+        {selectedEngine?.auth.find((item) => item.type === authType)?.tips && (
+          <div style={{ ...styles.hint, marginBottom: 10 }}>{selectedEngine.auth.find((item) => item.type === authType)?.tips}</div>
+        )}
+
+        {mode === 'edit' && (
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, margin: '10px 0 12px', fontSize: 12.5 }}>
+            <input type="checkbox" checked={editParams} onChange={(event) => setEditParams(event.target.checked)} style={{ marginTop: 3 }} />
+            <span>
+              {t('connEditParamsLabel')}
+              <span style={{ display: 'block', color: colors.muted, fontSize: 11.5 }}>{t('connEditParamsHint')}</span>
+            </span>
+          </label>
+        )}
+
+        {(mode === 'create' || editParams) && (
+          hasSchema ? (
+            <div>
+              {activeFields.filter((field) => !field.advanced).map((field) => (
+                <ConnectionField
+                  key={field.key}
+                  t={t}
+                  mode={mode}
+                  field={field}
+                  value={params[field.key]}
+                  onChange={(value) => setParam(field.key, value)}
+                />
+              ))}
+              {activeFields.some((field) => field.advanced) && (
+                <div style={{ marginTop: 8 }}>
+                  <div style={{ ...styles.hint, marginBottom: 8 }}>{t('connAdvancedFields')}</div>
+                  {activeFields.filter((field) => field.advanced).map((field) => (
+                    <ConnectionField
+                      key={field.key}
+                      t={t}
+                      mode={mode}
+                      field={field}
+                      value={params[field.key]}
+                      onChange={(value) => setParam(field.key, value)}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <Field
+              label={t('connParamsJsonLabel')}
+              hint={t('connParamsJsonHint')}
+            >
+              <textarea
+                style={styles.codeArea}
+                value={paramsText}
+                onChange={(event) => setParamsText(event.target.value)}
+                spellCheck={false}
+              />
+            </Field>
+          )
+        )}
+
+        {engineChanged && mode === 'edit' && (
+          <div style={{ ...styles.hint, marginBottom: 10 }}>{t('connEngineChangeHint')}</div>
+        )}
+
+        {testResult && (
+          <div style={{
+            ...styles.noticeBar,
+            marginBottom: 10,
+            marginTop: 10,
+            ...(testResult.ok ? { color: colors.success } : { color: colors.error }),
+          }}>
+            <span>
+              {testResult.ok ? t('connTestSuccess') : t('connTestFailed')}
+              {testResult.latencyMs !== undefined ? ` · ${testResult.latencyMs} ms` : ''}
+              {testResult.message ? ` · ${testResult.message}` : ''}
+            </span>
+          </div>
+        )}
+        {testError && <div role="alert" style={{ ...styles.errorBox, marginTop: 10 }}>{testError}</div>}
+        {error && <div role="alert" style={{ ...styles.errorBox, marginTop: 10 }}>{error}</div>}
+
+        <div style={styles.modalFoot}>
+          <div style={{ marginInlineEnd: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" style={styles.outlineButton} disabled={busy || testing} onClick={() => { void testConnection(); }}>
+              {testing ? t('connTesting') : t('connTestButton')}
+            </button>
+          </div>
+          <button type="button" style={styles.outlineButton} onClick={onClose} disabled={busy || testing}>{t('commonCancel')}</button>
+          <button type="submit" style={styles.primaryButton} disabled={busy || testing}>
+            {busy ? t('commonSaving') : t(mode === 'create' ? 'commonCreate' : 'commonSave')}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function ConnectionField({
+  t,
+  mode,
+  field,
+  value,
+  onChange,
+}: {
+  t: Translate;
+  mode: 'create' | 'edit';
+  field: EngineField;
+  value: unknown;
+  onChange: (value: unknown) => void;
+}) {
+  const label = `${field.label}${field.required ? ' *' : ''}`;
+  const hint = field.tips || undefined;
+  const placeholder = field.placeholder || (
+    field.secret || field.type === 'PASSWORD'
+      ? (mode === 'edit' ? t('connSecretEditPlaceholder') : t('connSecretCreatePlaceholder'))
+      : undefined
+  );
+
+  if (field.type === 'BOOL') {
+    return (
+      <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 10, fontSize: 12.5 }}>
+        <input
+          type="checkbox"
+          checked={value === true || value === 'true' || value === 1}
+          onChange={(event) => onChange(event.target.checked)}
+          style={{ marginTop: 3 }}
+        />
+        <span>
+          {label}
+          {hint && <span style={{ display: 'block', color: colors.muted, fontSize: 11.5 }}>{hint}</span>}
+        </span>
+      </label>
+    );
+  }
+
+  if (field.type === 'ENUM') {
+    const options = field.options.length > 0
+      ? field.options
+      : [{ value: String(value ?? ''), label: String(value ?? '') }];
+    return (
+      <Field label={field.label} required={field.required} hint={hint}>
+        <select style={styles.select} value={String(value ?? '')} onChange={(event) => onChange(event.target.value)}>
+          {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+      </Field>
+    );
+  }
+
+  if (field.type === 'TEXTAREA') {
+    return (
+      <Field label={field.label} required={field.required} hint={hint}>
+        <textarea
+          style={styles.textarea}
+          value={String(value ?? '')}
+          placeholder={placeholder}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      </Field>
+    );
+  }
+
+  return (
+    <Field label={field.label} required={field.required} hint={hint}>
+      <input
+        style={styles.input}
+        type={field.type === 'PASSWORD' || field.secret ? 'password' : field.type === 'INT' ? 'number' : 'text'}
+        value={value === undefined || value === null ? '' : String(value)}
+        placeholder={placeholder}
+        autoComplete="off"
+        onChange={(event) => onChange(field.type === 'INT' ? event.target.value : event.target.value)}
+      />
+    </Field>
+  );
+}
+
+function ConfirmDialog({
+  t,
+  title,
+  message,
+  confirmLabel,
+  onClose,
+  onConfirm,
+}: {
+  t: Translate;
+  title: string;
+  message: string;
+  confirmLabel: string;
+  onClose: () => void;
+  onConfirm: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function confirm() {
+    setBusy(true);
+    setError('');
+    try {
+      await onConfirm();
+      onClose();
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title={title} onClose={onClose} t={t}>
+      <p style={{ margin: '0 0 12px', fontSize: 13, lineHeight: '20px', color: colors.muted }}>{message}</p>
+      {error && <div role="alert" style={styles.errorBox}>{error}</div>}
+      <div style={styles.modalFoot}>
+        <button type="button" style={styles.outlineButton} onClick={onClose} disabled={busy}>{t('commonCancel')}</button>
+        <button type="button" style={styles.dangerButton} onClick={() => { void confirm(); }} disabled={busy}>
+          {busy ? t('commonDeleting') : confirmLabel}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+export function SkillsPanel({
+  t,
+  getLocaleId: _getLocaleId,
+  section,
+  active,
+  onSectionChange,
+}: {
+  t: Translate;
+  getLocaleId?: () => string | undefined;
+  section: 'repos' | 'connections' | 'items';
+  active: boolean;
+  onSectionChange?: (section: 'repos' | 'connections' | 'items') => void;
+}) {
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string }>();
+  const [repos, setRepos] = useState<{
+    items: SemanticRepo[]; total?: number; hasMore: boolean; loading: boolean; error: string;
+  }>({ items: [], hasMore: false, loading: false, error: '' });
+  const [repoType, setRepoType] = useState<RepoType>('all');
+  const [repoPage, setRepoPage] = useState(1);
+  const [reposReload, setReposReload] = useState(0);
+
+  const [connections, setConnections] = useState<{
+    items: DataConnection[]; loading: boolean; error: string;
+  }>({ items: [], loading: false, error: '' });
+  const [connectionsReload, setConnectionsReload] = useState(0);
+  const [connKeywordInput, setConnKeywordInput] = useState('');
+  const [connKeyword, setConnKeyword] = useState('');
+  const [connTest, setConnTest] = useState<Record<string, { loading?: boolean; result?: VerifyResult; error?: string }>>({});
+
+  const [selectedConnectionId, setSelectedConnectionId] = useState('');
+  const [dbs, setDbs] = useState<{
+    items: DatabaseNode[]; total?: number; hasMore: boolean; loading: boolean; error: string;
+  }>({ items: [], hasMore: false, loading: false, error: '' });
+  const [dbKeywordInput, setDbKeywordInput] = useState('');
+  const [dbKeyword, setDbKeyword] = useState('');
+  const [dbPage, setDbPage] = useState(1);
+  const [dbReload, setDbReload] = useState(0);
+  const [selectedDb, setSelectedDb] = useState<DatabaseNode>();
+  const [tables, setTables] = useState<{
+    items: TableNode[]; total?: number; hasMore: boolean; loading: boolean; error: string;
+  }>({ items: [], hasMore: false, loading: false, error: '' });
+  const [tableKeywordInput, setTableKeywordInput] = useState('');
+  const [tableKeyword, setTableKeyword] = useState('');
+  const [tablePage, setTablePage] = useState(1);
+  const [tableReload, setTableReload] = useState(0);
+
+  const [engines, setEngines] = useState<{
+    items: ConnectionEngine[]; loading: boolean; error: string; loaded: boolean;
+  }>({ items: [], loading: false, error: '', loaded: false });
+  const [repoDialog, setRepoDialog] = useState<{ mode: 'create' | 'edit'; repo?: SemanticRepo }>();
+  const [connDialog, setConnDialog] = useState<{ mode: 'create' | 'edit'; conn?: DataConnection; requestId?: string }>();
+  const [confirmDelete, setConfirmDelete] = useState<{ kind: 'repo' | 'connection'; id: string; name: string }>();
+  const [detail, setDetail] = useState<{
+    kind: 'repo' | 'connection'; loading: boolean; error: string; repo?: SemanticRepo; conn?: DataConnection;
+  }>();
+  const detailSeq = useRef(0);
+
+  useEffect(() => {
+    if (!active || section !== 'repos') return undefined;
+    const controller = new AbortController();
+    setRepos((current) => ({ ...current, loading: true, error: '' }));
+    void skillsQuery<unknown>('repos', {
+      repoType,
+      pageNo: repoPage,
+      pageSize: REPO_PAGE_SIZE,
+    }, controller.signal)
+      .then((raw) => {
+        if (controller.signal.aborted) return;
+        const list = normalizeRepoList(raw);
+        setRepos({
+          items: list.items,
+          ...(list.total !== undefined ? { total: list.total } : {}),
+          hasMore: list.hasMore ?? list.items.length >= REPO_PAGE_SIZE,
+          loading: false,
+          error: '',
+        });
+      })
+      .catch((reason) => {
+        if (controller.signal.aborted) return;
+        setRepos((current) => ({ ...current, loading: false, error: errorMessage(reason) }));
+      });
+    return () => controller.abort();
+  }, [active, section, repoType, repoPage, reposReload]);
+
+  useEffect(() => {
+    if (!active) return undefined;
+    const controller = new AbortController();
+    setConnections((current) => ({ ...current, loading: true, error: '' }));
+    void skillsQuery<unknown>('connections', connKeyword ? { keyword: connKeyword } : {}, controller.signal)
+      .then((raw) => {
+        if (controller.signal.aborted) return;
+        setConnections({ items: normalizeConnectionList(raw).items, loading: false, error: '' });
+      })
+      .catch((reason) => {
+        if (controller.signal.aborted) return;
+        setConnections((current) => ({ ...current, loading: false, error: errorMessage(reason) }));
+      });
+    return () => controller.abort();
+  }, [active, connKeyword, connectionsReload]);
+
+  useEffect(() => {
+    if (connections.items.length === 0) return;
+    if (!selectedConnectionId) {
+      setSelectedConnectionId(connections.items[0].connectionId);
+      return;
+    }
+    if (section === 'items' && !connections.items.some((item) => item.connectionId === selectedConnectionId)) {
+      setSelectedConnectionId(connections.items[0].connectionId);
+    }
+  }, [connections.items, selectedConnectionId, section]);
+
+  useEffect(() => {
+    setSelectedDb(undefined);
+    setDbPage(1);
+    setTablePage(1);
+    setDbKeyword('');
+    setDbKeywordInput('');
+    setTableKeyword('');
+    setTableKeywordInput('');
+  }, [selectedConnectionId]);
+
+  useEffect(() => {
+    if (!active || section !== 'items' || !selectedConnectionId) return undefined;
+    const controller = new AbortController();
+    setDbs((current) => ({ ...current, loading: true, error: '' }));
+    void skillsQuery<unknown>('databases', {
+      connectionId: selectedConnectionId,
+      keyword: dbKeyword,
+      pageNo: dbPage,
+      pageSize: ITEM_PAGE_SIZE,
+    }, controller.signal)
+      .then((raw) => {
+        if (controller.signal.aborted) return;
+        const list = normalizeDatabaseList(raw);
+        setDbs({
+          items: list.items,
+          ...(list.total !== undefined ? { total: list.total } : {}),
+          hasMore: list.hasMore ?? list.items.length >= ITEM_PAGE_SIZE,
+          loading: false,
+          error: '',
+        });
+      })
+      .catch((reason) => {
+        if (controller.signal.aborted) return;
+        setDbs((current) => ({ ...current, loading: false, error: errorMessage(reason) }));
+      });
+    return () => controller.abort();
+  }, [active, section, selectedConnectionId, dbKeyword, dbPage, dbReload]);
+
+  useEffect(() => {
+    if (!active || section !== 'items' || !selectedConnectionId || !selectedDb) return undefined;
+    const controller = new AbortController();
+    setTables((current) => ({ ...current, loading: true, error: '' }));
+    void skillsQuery<unknown>('tables', {
+      connectionId: selectedConnectionId,
+      ...(selectedDb.path.length > 0 ? { parentPath: JSON.stringify(selectedDb.path) } : {}),
+      keyword: tableKeyword,
+      pageNo: tablePage,
+      pageSize: ITEM_PAGE_SIZE,
+    }, controller.signal)
+      .then((raw) => {
+        if (controller.signal.aborted) return;
+        const list = normalizeTableList(raw);
+        setTables({
+          items: list.items,
+          ...(list.total !== undefined ? { total: list.total } : {}),
+          hasMore: list.hasMore ?? list.items.length >= ITEM_PAGE_SIZE,
+          loading: false,
+          error: '',
+        });
+      })
+      .catch((reason) => {
+        if (controller.signal.aborted) return;
+        setTables((current) => ({ ...current, loading: false, error: errorMessage(reason) }));
+      });
+    return () => controller.abort();
+  }, [active, section, selectedConnectionId, selectedDb, tableKeyword, tablePage, tableReload]);
+
+  const loadEngines = useCallback(async (force = false) => {
+    if (!force && (engines.loading || engines.loaded)) return;
+    setEngines((current) => ({ ...current, loading: true, error: '' }));
+    try {
+      const raw = await skillsQuery<unknown>('connection-engines', {});
+      setEngines({ items: normalizeEngines(raw), loading: false, error: '', loaded: true });
+    } catch (reason) {
+      setEngines((current) => ({ ...current, loading: false, error: errorMessage(reason), loaded: false }));
+    }
+  }, [engines.loading, engines.loaded]);
+
+  const reloadRepos = () => setReposReload((value) => value + 1);
+  const reloadConnections = () => setConnectionsReload((value) => value + 1);
+
+  function openEngineDialog(mode: 'create' | 'edit', conn?: DataConnection) {
+    setConnDialog({
+      mode,
+      ...(conn ? { conn } : {}),
+      ...(mode === 'create'
+        ? {
+            requestId: typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+              ? `dashboard-${crypto.randomUUID()}`
+              : `dashboard-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+          }
+        : {}),
+    });
+    void loadEngines();
+  }
+
+  async function openRepoDetail(repo: SemanticRepo) {
+    const seq = ++detailSeq.current;
+    setDetail({ kind: 'repo', loading: true, error: '' });
+    try {
+      const raw = await skillsQuery<unknown>('repo', { repoId: repo.repoId });
+      if (detailSeq.current !== seq) return;
+      setDetail({ kind: 'repo', loading: false, error: '', repo: { ...normalizeRepo(raw), repoId: repo.repoId } });
+    } catch (reason) {
+      if (detailSeq.current !== seq) return;
+      setDetail({ kind: 'repo', loading: false, error: errorMessage(reason) });
+    }
+  }
+
+  async function openConnectionDetail(conn: DataConnection) {
+    const seq = ++detailSeq.current;
+    setDetail({ kind: 'connection', loading: true, error: '' });
+    try {
+      const raw = await skillsQuery<unknown>('connection', { connectionId: conn.connectionId });
+      if (detailSeq.current !== seq) return;
+      setDetail({ kind: 'connection', loading: false, error: '', conn: { ...normalizeConnection(raw), connectionId: conn.connectionId } });
+    } catch (reason) {
+      if (detailSeq.current !== seq) return;
+      setDetail({ kind: 'connection', loading: false, error: errorMessage(reason) });
+    }
+  }
+
+  function closeDetail() {
+    detailSeq.current += 1;
+    setDetail(undefined);
+  }
+
+  async function createRepo(values: { name: string; desc: string }) {
+    await skillsRequest('repos', { method: 'POST', body: values });
+    setNotice({ tone: 'ok', text: t('repoCreatedNotice', { name: values.name }) });
+    reloadRepos();
+  }
+
+  async function updateRepo(values: { repoId?: string; name: string; desc: string }) {
+    await skillsRequest('repo', {
+      method: 'PATCH',
+      body: { repoId: values.repoId, name: values.name, desc: values.desc },
+    });
+    setNotice({ tone: 'ok', text: t('repoUpdatedNotice', { name: values.name }) });
+    reloadRepos();
+  }
+
+  async function submitConnection(mode: 'create' | 'edit', payload: Record<string, unknown>) {
+    if (mode === 'create') {
+      await skillsRequest('connections', { method: 'POST', body: payload });
+      setNotice({ tone: 'ok', text: t('connCreatedNotice', { name: asString(payload.name) }) });
+    } else {
+      await skillsRequest('connection', { method: 'PATCH', body: payload });
+      setNotice({ tone: 'ok', text: t('connUpdatedNotice', { name: asString(payload.name) }) });
+    }
+    reloadConnections();
+  }
+
+  async function testConnection(payload: Record<string, unknown>): Promise<VerifyResult> {
+    const raw = await skillsRequest<unknown>('connection-verify', { method: 'POST', body: payload });
+    return normalizeVerifyResult(raw);
+  }
+
+  async function testSavedConnection(connectionId: string) {
+    setConnTest((current) => ({ ...current, [connectionId]: { loading: true } }));
+    try {
+      const raw = await skillsRequest<unknown>('connection-verify', {
+        method: 'POST',
+        body: { connectionId },
+      });
+      const result = normalizeVerifyResult(raw);
+      setConnTest((current) => ({ ...current, [connectionId]: { result } }));
+      setNotice({
+        tone: result.ok ? 'ok' : 'error',
+        text: result.ok ? t('connTestSuccess') : t('connTestFailed'),
+      });
+    } catch (reason) {
+      const message = errorMessage(reason);
+      setConnTest((current) => ({ ...current, [connectionId]: { error: message } }));
+      setNotice({ tone: 'error', text: message });
+    }
+  }
+
+  async function deleteTarget() {
+    if (!confirmDelete) return;
+    if (confirmDelete.kind === 'repo') {
+      await skillsRequest('repo', { method: 'DELETE', query: { repoId: confirmDelete.id } });
+      setNotice({ tone: 'ok', text: t('repoDeletedNotice', { name: confirmDelete.name }) });
+      reloadRepos();
+    } else {
+      await skillsRequest('connection', { method: 'DELETE', query: { connectionId: confirmDelete.id } });
+      setNotice({ tone: 'ok', text: t('connDeletedNotice', { name: confirmDelete.name }) });
+      reloadConnections();
+    }
+  }
+
+  function changeConnection(connectionId: string) {
+    setSelectedConnectionId(connectionId);
+    setSelectedDb(undefined);
+    setDbs({ items: [], hasMore: false, loading: false, error: '' });
+    setTables({ items: [], hasMore: false, loading: false, error: '' });
+  }
+
+  const selectedConnection = connections.items.find((item) => item.connectionId === selectedConnectionId);
+
+  function renderRepos() {
+    return (
+      <div>
+        <div style={styles.sectionHead}>
+          <div>
+            <h2 style={styles.h2}>{t('reposTitle')}</h2>
+            <p style={styles.hint}>{t('reposHint')}</p>
+          </div>
+          <div style={styles.actions}>
+            <button type="button" style={styles.outlineButton} onClick={reloadRepos} disabled={repos.loading}>
+              {repos.loading ? t('commonLoading') : t('commonRefresh')}
+            </button>
+            <button type="button" style={styles.primaryButton} onClick={() => setRepoDialog({ mode: 'create' })}>
+              {t('repoCreateButton')}
+            </button>
+          </div>
+        </div>
+        <div style={styles.toolbar}>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
+            <span style={{ color: colors.muted }}>{t('repoTypeLabel')}</span>
+            <select
+              style={styles.select}
+              value={repoType}
+              onChange={(event) => {
+                setRepoType(event.target.value as RepoType);
+                setRepoPage(1);
+              }}
+            >
+              {REPO_TYPES.map((type) => (
+                <option key={type} value={type}>{repoTypeLabel(type, t)}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {repos.error && <div role="alert" style={{ ...styles.errorBox, marginBottom: 10 }}>{repos.error}</div>}
+        {repos.loading && repos.items.length === 0 && <div style={{ ...styles.empty, marginBottom: 10 }}>{t('commonLoading')}</div>}
+        {!repos.loading && !repos.error && repos.items.length === 0 && (
+          <div style={styles.empty}>{t('reposEmpty')}</div>
+        )}
+        {repos.items.map((repo) => (
+          <div key={repo.repoId} style={styles.itemCard}>
+            <div style={styles.between}>
+              <div style={{ minWidth: 0 }}>
+                <div style={styles.row}>
+                  <strong style={{ fontSize: 14, wordBreak: 'break-word' }}>{repo.name}</strong>
+                  <span style={styles.badge}>{repoTypeLabel(repo.repoType, t)}</span>
+                </div>
+                {repo.description && <p style={styles.desc}>{repo.description}</p>}
+                <div style={styles.meta}>
+                  <span style={styles.mono}>{repo.repoId}</span>
+                  {repo.owner && <span>{t('repoOwner', { owner: repo.owner })}</span>}
+                  {repo.updatedAt && <span>{t('repoUpdated', { time: formatTime(repo.updatedAt) })}</span>}
+                </div>
+              </div>
+              <div style={styles.actions}>
+                <button type="button" style={styles.outlineButton} onClick={() => { void openRepoDetail(repo); }}>
+                  {t('commonDetail')}
+                </button>
+                <button type="button" style={styles.outlineButton} onClick={() => setRepoDialog({ mode: 'edit', repo })}>
+                  {t('commonEdit')}
+                </button>
+                <button
+                  type="button"
+                  style={{ ...styles.outlineButton, color: colors.error }}
+                  onClick={() => setConfirmDelete({ kind: 'repo', id: repo.repoId, name: repo.name })}
+                >
+                  {t('commonDelete')}
+                </button>
+              </div>
+            </div>
+          </div>
+        ))}
+        {(repos.items.length > 0 || (repos.total ?? 0) > 0) && (
+          <Pagination
+            t={t}
+            pageNo={repoPage}
+            {...(repos.total !== undefined ? { total: repos.total } : {})}
+            hasMore={repos.hasMore}
+            onPage={(next) => setRepoPage(next)}
+          />
+        )}
+      </div>
+    );
+  }
+
+  function renderConnections() {
+    return (
+      <div>
+        <div style={styles.sectionHead}>
+          <div>
+            <h2 style={styles.h2}>{t('connectionsTitle')}</h2>
+            <p style={styles.hint}>{t('connectionsHint')}</p>
+          </div>
+          <div style={styles.actions}>
+            <button type="button" style={styles.outlineButton} onClick={reloadConnections} disabled={connections.loading}>
+              {connections.loading ? t('commonLoading') : t('commonRefresh')}
+            </button>
+            <button type="button" style={styles.primaryButton} onClick={() => openEngineDialog('create')}>
+              {t('connCreateButton')}
+            </button>
+          </div>
+        </div>
+        <div style={styles.toolbar}>
+          <input
+            style={styles.inlineInput}
+            value={connKeywordInput}
+            placeholder={t('connSearchPlaceholder')}
+            onChange={(event) => setConnKeywordInput(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                setConnKeyword(connKeywordInput.trim());
+                reloadConnections();
+              }
+            }}
+          />
+          <button
+            type="button"
+            style={styles.outlineButton}
+            onClick={() => {
+              setConnKeyword(connKeywordInput.trim());
+              reloadConnections();
+            }}
+          >
+            {t('commonSearch')}
+          </button>
+          {connKeyword && (
+            <button
+              type="button"
+              style={styles.button}
+              onClick={() => {
+                setConnKeywordInput('');
+                setConnKeyword('');
+                reloadConnections();
+              }}
+            >
+              {t('commonClear')}
+            </button>
+          )}
+        </div>
+        {connections.error && <div role="alert" style={{ ...styles.errorBox, marginBottom: 10 }}>{connections.error}</div>}
+        {connections.loading && connections.items.length === 0 && <div style={{ ...styles.empty, marginBottom: 10 }}>{t('commonLoading')}</div>}
+        {!connections.loading && !connections.error && connections.items.length === 0 && (
+          <div style={styles.empty}>{t('connectionsEmpty')}</div>
+        )}
+        {connections.items.map((conn) => {
+          const test = connTest[conn.connectionId];
+          return (
+            <div key={conn.connectionId} style={styles.itemCard}>
+              <div style={styles.between}>
+                <div style={{ minWidth: 0 }}>
+                  <div style={styles.row}>
+                    <strong style={{ fontSize: 14, wordBreak: 'break-word' }}>{conn.name}</strong>
+                    {conn.engineCode && <span style={styles.badge}>{conn.engineCode}</span>}
+                    {conn.authType && <span style={styles.badge}>{conn.authType}</span>}
+                    {conn.hasPassword && <span style={styles.badge}>{t('connSecretBadge')}</span>}
+                  </div>
+                  {conn.description && <p style={styles.desc}>{conn.description}</p>}
+                  <div style={styles.meta}>
+                    <span style={styles.mono}>{conn.connectionId}</span>
+                    {conn.updatedAt && <span>{t('repoUpdated', { time: formatTime(conn.updatedAt) })}</span>}
+                  </div>
+                </div>
+                <div style={styles.actions}>
+                  <button type="button" style={styles.outlineButton} onClick={() => { void openConnectionDetail(conn); }}>
+                    {t('commonDetail')}
+                  </button>
+                  <button
+                    type="button"
+                    style={styles.outlineButton}
+                    disabled={test?.loading}
+                    onClick={() => { void testSavedConnection(conn.connectionId); }}
+                  >
+                    {test?.loading ? t('connTesting') : t('connTestButton')}
+                  </button>
+                  <button type="button" style={styles.outlineButton} onClick={() => openEngineDialog('edit', conn)}>
+                    {t('commonEdit')}
+                  </button>
+                  <button
+                    type="button"
+                    style={{ ...styles.outlineButton, color: colors.error }}
+                    onClick={() => setConfirmDelete({ kind: 'connection', id: conn.connectionId, name: conn.name })}
+                  >
+                    {t('commonDelete')}
+                  </button>
+                </div>
+              </div>
+              {test?.result && (
+                <div style={{ marginTop: 8, fontSize: 12, color: test.result.ok ? colors.success : colors.error }}>
+                  {test.result.ok ? t('connTestSuccess') : t('connTestFailed')}
+                  {test.result.latencyMs !== undefined ? ` · ${test.result.latencyMs} ms` : ''}
+                  {test.result.message ? ` · ${test.result.message}` : ''}
+                </div>
+              )}
+              {test?.error && <div style={{ marginTop: 8, fontSize: 12, color: colors.error }}>{test.error}</div>}
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  function renderItems() {
+    return (
+      <div>
+        <div style={styles.sectionHead}>
+          <div>
+            <h2 style={styles.h2}>{t('itemsTitle')}</h2>
+            <p style={styles.hint}>{t('itemsHint')}</p>
+          </div>
+          <div style={styles.actions}>
+            <button
+              type="button"
+              style={styles.outlineButton}
+              onClick={() => {
+                setDbReload((value) => value + 1);
+                setTableReload((value) => value + 1);
+              }}
+            >
+              {t('commonRefresh')}
+            </button>
+          </div>
+        </div>
+        <div style={styles.toolbar}>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
+            <span style={{ color: colors.muted }}>{t('itemsConnectionLabel')}</span>
+            <select
+              style={styles.select}
+              value={selectedConnectionId}
+              onChange={(event) => changeConnection(event.target.value)}
+            >
+              {connections.items.length === 0 && <option value="">{t('itemsNoConnectionOption')}</option>}
+              {connections.items.map((conn) => (
+                <option key={conn.connectionId} value={conn.connectionId}>
+                  {conn.name} ({conn.connectionId})
+                </option>
+              ))}
+            </select>
+          </label>
+          {selectedConnection && (
+            <span style={{ ...styles.hint }}>{selectedConnection.engineCode || ''}</span>
+          )}
+        </div>
+        {connections.error && <div role="alert" style={{ ...styles.errorBox, marginBottom: 10 }}>{connections.error}</div>}
+        {connections.items.length === 0 && !connections.loading && (
+          <div style={styles.empty}>
+            <div>{t('itemsNeedConnection')}</div>
+            {onSectionChange && (
+              <button type="button" style={{ ...styles.primaryButton, marginTop: 10 }} onClick={() => onSectionChange('connections')}>
+                {t('itemsGoConnections')}
+              </button>
+            )}
+          </div>
+        )}
+        {connections.items.length > 0 && (
+          <>
+            <div style={{ ...styles.card, marginBottom: 12 }}>
+              <div style={styles.between}>
+                <strong style={{ fontSize: 13.5 }}>{t('itemsDatabasesTitle')}</strong>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <input
+                    style={styles.inlineInput}
+                    value={dbKeywordInput}
+                    placeholder={t('itemsDatabaseSearch')}
+                    onChange={(event) => setDbKeywordInput(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        setDbKeyword(dbKeywordInput.trim());
+                        setDbPage(1);
+                        setDbReload((value) => value + 1);
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    style={styles.outlineButton}
+                    onClick={() => {
+                      setDbKeyword(dbKeywordInput.trim());
+                      setDbPage(1);
+                      setDbReload((value) => value + 1);
+                    }}
+                  >
+                    {t('commonSearch')}
+                  </button>
+                </div>
+              </div>
+              {dbs.error && <div role="alert" style={{ ...styles.errorBox, marginTop: 10 }}>{dbs.error}</div>}
+              {dbs.loading && <div style={{ ...styles.hint, marginTop: 10 }}>{t('commonLoading')}</div>}
+              {!dbs.loading && !dbs.error && dbs.items.length === 0 && (
+                <div style={{ ...styles.hint, marginTop: 10 }}>{t('itemsDatabasesEmpty')}</div>
+              )}
+              {dbs.items.length > 0 && (
+                <div style={{ marginTop: 8, border: `1px solid ${colors.border}`, borderRadius: 8, overflow: 'hidden' }}>
+                  <div style={styles.tableHead}>
+                    <span>{t('itemsColName')}</span>
+                    <span>{t('itemsColType')}</span>
+                    <span>{t('itemsColPath')}</span>
+                    <span>{t('itemsColComment')}</span>
+                  </div>
+                  {dbs.items.map((node) => {
+                    const isSelected = selectedDb?.key === node.key;
+                    return (
+                      <div
+                        key={node.key}
+                        style={{ ...styles.tableRow, background: isSelected ? 'var(--dsw-alias-bg-layer-2)' : 'transparent' }}
+                      >
+                        <button
+                          type="button"
+                          style={{ ...styles.outlineButton, border: 'none', padding: 0, textAlign: 'start', fontWeight: isSelected ? 600 : 400 }}
+                          onClick={() => {
+                            setSelectedDb(node);
+                            setTablePage(1);
+                            setTableKeyword('');
+                            setTableKeywordInput('');
+                          }}
+                        >
+                          {node.name}
+                        </button>
+                        <span>{node.type || '—'}</span>
+                        <span style={{ ...styles.mono, color: colors.muted }}>{node.path.length ? node.path.join(' / ') : '—'}</span>
+                        <span style={{ color: colors.muted, wordBreak: 'break-word' }}>{node.comment || '—'}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              {(dbs.items.length > 0 || (dbs.total ?? 0) > 0) && (
+                <Pagination
+                  t={t}
+                  pageNo={dbPage}
+                  {...(dbs.total !== undefined ? { total: dbs.total } : {})}
+                  hasMore={dbs.hasMore}
+                  onPage={(next) => setDbPage(next)}
+                />
+              )}
+            </div>
+
+            <div style={{ ...styles.card, marginBottom: 12 }}>
+              <div style={styles.between}>
+                <div>
+                  <strong style={{ fontSize: 13.5 }}>{t('itemsTablesTitle')}</strong>
+                  {selectedDb && (
+                    <div style={{ ...styles.hint, marginTop: 3 }}>
+                      {t('itemsSelectedDatabase', { path: selectedDb.path.length ? selectedDb.path.join(' / ') : selectedDb.name })}
+                    </div>
+                  )}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <input
+                    style={{ ...styles.inlineInput, opacity: selectedDb ? 1 : 0.6 }}
+                    value={tableKeywordInput}
+                    disabled={!selectedDb}
+                    placeholder={t('itemsTableSearch')}
+                    onChange={(event) => setTableKeywordInput(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && selectedDb) {
+                        setTableKeyword(tableKeywordInput.trim());
+                        setTablePage(1);
+                        setTableReload((value) => value + 1);
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    style={styles.outlineButton}
+                    disabled={!selectedDb}
+                    onClick={() => {
+                      setTableKeyword(tableKeywordInput.trim());
+                      setTablePage(1);
+                      setTableReload((value) => value + 1);
+                    }}
+                  >
+                    {t('commonSearch')}
+                  </button>
+                </div>
+              </div>
+              {!selectedDb && <div style={{ ...styles.hint, marginTop: 10 }}>{t('itemsSelectDatabaseHint')}</div>}
+              {selectedDb && tables.error && <div role="alert" style={{ ...styles.errorBox, marginTop: 10 }}>{tables.error}</div>}
+              {selectedDb && tables.loading && <div style={{ ...styles.hint, marginTop: 10 }}>{t('commonLoading')}</div>}
+              {selectedDb && !tables.loading && !tables.error && tables.items.length === 0 && (
+                <div style={{ ...styles.hint, marginTop: 10 }}>{t('itemsTablesEmpty')}</div>
+              )}
+              {selectedDb && tables.items.length > 0 && (
+                <div style={{ marginTop: 8, border: `1px solid ${colors.border}`, borderRadius: 8, overflow: 'hidden' }}>
+                  <div style={{ ...styles.tableHead, gridTemplateColumns: 'minmax(150px, 1.2fr) 100px minmax(140px, 1.6fr)' }}>
+                    <span>{t('itemsColTable')}</span>
+                    <span>{t('itemsColType')}</span>
+                    <span>{t('itemsColComment')}</span>
+                  </div>
+                  {tables.items.map((table) => (
+                    <div
+                      key={table.key}
+                      style={{ ...styles.tableRow, gridTemplateColumns: 'minmax(150px, 1.2fr) 100px minmax(140px, 1.6fr)' }}
+                    >
+                      <span style={{ ...styles.mono, fontWeight: 500 }}>{table.name}</span>
+                      <span>{table.type || '—'}</span>
+                      <span style={{ color: colors.muted, wordBreak: 'break-word' }}>{table.comment || '—'}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {selectedDb && (tables.items.length > 0 || (tables.total ?? 0) > 0) && (
+                <Pagination
+                  t={t}
+                  pageNo={tablePage}
+                  {...(tables.total !== undefined ? { total: tables.total } : {})}
+                  hasMore={tables.hasMore}
+                  onPage={(next) => setTablePage(next)}
+                />
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div style={styles.page}>
+      <div style={styles.inner}>
+        {notice && <NoticeBar notice={notice} t={t} onClose={() => setNotice(undefined)} />}
+        {section === 'repos' && renderRepos()}
+        {section === 'connections' && renderConnections()}
+        {section === 'items' && renderItems()}
+      </div>
+
+      {repoDialog && (
+        <RepoDialog
+          t={t}
+          mode={repoDialog.mode}
+          {...(repoDialog.repo ? { initial: repoDialog.repo } : {})}
+          onClose={() => setRepoDialog(undefined)}
+          onSubmit={async (values) => {
+            if (repoDialog.mode === 'create') await createRepo(values);
+            else await updateRepo(values);
+          }}
+        />
+      )}
+
+      {connDialog && (
+        <ConnectionDialog
+          t={t}
+          mode={connDialog.mode}
+          {...(connDialog.conn ? { initial: connDialog.conn } : {})}
+          {...(connDialog.requestId ? { requestId: connDialog.requestId } : {})}
+          engines={engines.items}
+          enginesLoading={engines.loading}
+          enginesError={engines.error}
+          onRetryEngines={() => { void loadEngines(true); }}
+          onClose={() => setConnDialog(undefined)}
+          onSubmit={(payload) => submitConnection(connDialog.mode, payload)}
+          onTest={testConnection}
+        />
+      )}
+
+      {confirmDelete && (
+        <ConfirmDialog
+          t={t}
+          title={confirmDelete.kind === 'repo' ? t('repoDeleteTitle') : t('connDeleteTitle')}
+          message={confirmDelete.kind === 'repo'
+            ? t('repoDeleteBody', { name: confirmDelete.name })
+            : t('connDeleteBody', { name: confirmDelete.name })}
+          confirmLabel={t('commonDelete')}
+          onClose={() => setConfirmDelete(undefined)}
+          onConfirm={deleteTarget}
+        />
+      )}
+
+      {detail && (
+        <Modal
+          title={detail.kind === 'repo' ? t('repoDetailTitle') : t('connDetailTitle')}
+          onClose={closeDetail}
+          t={t}
+        >
+          {detail.loading && <div style={styles.hint}>{t('commonLoading')}</div>}
+          {detail.error && <div role="alert" style={styles.errorBox}>{detail.error}</div>}
+          {detail.kind === 'repo' && detail.repo && !detail.loading && (
+            <div>
+              <DetailRow label={t('repoIdLabel')} mono>{detail.repo.repoId}</DetailRow>
+              <DetailRow label={t('repoNameLabel')}>{detail.repo.name}</DetailRow>
+              <DetailRow label={t('repoDescLabel')}>{detail.repo.description || '—'}</DetailRow>
+              <DetailRow label={t('repoTypeLabel')}>{repoTypeLabel(detail.repo.repoType, t)}</DetailRow>
+              <DetailRow label={t('repoOwnerLabel')}>{detail.repo.owner || '—'}</DetailRow>
+              <DetailRow label={t('repoCreatedLabel')}>{formatTime(detail.repo.createdAt) || '—'}</DetailRow>
+              <DetailRow label={t('repoUpdatedLabel')}>{formatTime(detail.repo.updatedAt) || '—'}</DetailRow>
+            </div>
+          )}
+          {detail.kind === 'connection' && detail.conn && !detail.loading && (
+            <div>
+              <DetailRow label={t('connIdLabel')} mono>{detail.conn.connectionId}</DetailRow>
+              <DetailRow label={t('connNameLabel')}>{detail.conn.name}</DetailRow>
+              <DetailRow label={t('connDescLabel')}>{detail.conn.description || '—'}</DetailRow>
+              <DetailRow label={t('connEngineLabel')} mono>{detail.conn.engineCode || '—'}</DetailRow>
+              <DetailRow label={t('connAuthLabel')}>{detail.conn.authType || '—'}</DetailRow>
+              <DetailRow label={t('connSecretLabel')}>{detail.conn.hasPassword ? t('connSecretConfigured') : t('connSecretNotConfigured')}</DetailRow>
+              <DetailRow label={t('connCreatedLabel')}>{formatTime(detail.conn.createdAt) || '—'}</DetailRow>
+              <DetailRow label={t('connUpdatedLabel')}>{formatTime(detail.conn.updatedAt) || '—'}</DetailRow>
+              <div style={{ marginTop: 12 }}>
+                <div style={{ ...styles.hint, marginBottom: 4 }}>{t('connParamsNonSecretLabel')}</div>
+                <pre style={{ ...styles.codeArea, margin: 0, whiteSpace: 'pre-wrap' }}>
+                  {JSON.stringify(detail.conn.params, null, 2)}
+                </pre>
+              </div>
+              {(() => {
+                const test = connTest[detail.conn!.connectionId];
+                if (!test?.result && !test?.error) return null;
+                return (
+                  <div style={{
+                    marginTop: 10,
+                    fontSize: 12,
+                    lineHeight: '19px',
+                    color: test?.result?.ok ? colors.success : colors.error,
+                  }}>
+                    {test?.result
+                      ? `${test.result.ok ? t('connTestSuccess') : t('connTestFailed')}`
+                        + `${test.result.latencyMs !== undefined ? ` · ${test.result.latencyMs} ms` : ''}`
+                        + `${test.result.message ? ` · ${test.result.message}` : ''}`
+                      : test?.error}
+                  </div>
+                );
+              })()}
+              <div style={styles.modalFoot}>
+                <button
+                  type="button"
+                  style={{ ...styles.outlineButton, marginInlineEnd: 'auto' }}
+                  onClick={() => { void testSavedConnection(detail.conn!.connectionId); }}
+                >
+                  {t('connTestButton')}
+                </button>
+                <button
+                  type="button"
+                  style={styles.primaryButton}
+                  onClick={() => {
+                    closeDetail();
+                    changeConnection(detail.conn!.connectionId);
+                    onSectionChange?.('items');
+                  }}
+                >
+                  {t('connViewItems')}
+                </button>
+              </div>
+            </div>
+          )}
+        </Modal>
+      )}
+    </div>
+  );
+}

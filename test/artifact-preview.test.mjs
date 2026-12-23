@@ -1,0 +1,116 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { handleDomeryArtifactHtml } from '../src/artifact-preview.ts';
+
+const dir = await mkdtemp(join(tmpdir(), 'domery-preview-test-'));
+const tokenFile = join(dir, 'token');
+await writeFile(tokenFile, 'test-token');
+
+const config = {
+  apiUrl: 'https://example.test/api',
+  oauthAuthorizeUrl: 'https://example.test/connect/authorize',
+  oauthTokenUrl: 'https://example.test/oauth/token',
+  oauthClientId: 'deepseek-harness',
+  oauthScope: 'skills',
+  oauthRedirectUri: '',
+  tokenPageUrl: 'https://domery.ai/skills-token',
+  platformUrlPrefix: 'https://domery.ai/ai-chat?conversation=',
+  tokenFile,
+  pollIntervalMs: 5,
+  maxWaitMs: 500,
+  requestTimeoutMs: 1000,
+};
+
+const FILES = [
+  { name: 'report.html', type: 'file', isLeaf: true, fileUrl: 'https://files.test/report.html' },
+  { name: 'deck.pptx', type: 'file', isLeaf: true, fileUrl: 'https://files.test/deck.pptx' },
+];
+
+function fakeServer(bodies = {}, files = FILES) {
+  return async (url) => {
+    const target = String(url);
+    if (target === 'https://example.test/api') {
+      return new Response(JSON.stringify({ code: 0, data: files }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    if (bodies[target]) {
+      return new Response(bodies[target].body, {
+        status: 200,
+        headers: { 'content-type': bodies[target].type },
+      });
+    }
+    throw new Error(`unexpected fetch: ${target}`);
+  };
+}
+
+function htmlRequest(conversationId = 'conv-1', fileName = 'report.html') {
+  return new Request(
+    `http://127.0.0.1:63164/api/ai-dashboard/artifact/html?conversationId=${encodeURIComponent(conversationId)}&fileName=${encodeURIComponent(fileName)}`,
+  );
+}
+
+let fileFetches = 0;
+test.beforeEach(() => {
+  fileFetches = 0;
+  globalThis.fetch = async (url, init) => {
+    if (String(url) === 'https://files.test/report.html') fileFetches += 1;
+    return fakeServer({
+      'https://files.test/report.html': { body: '<html><body>报告</body></html>', type: 'text/html' },
+      'https://files.test/deck.pptx': { body: new Uint8Array([80, 75, 3, 4]), type: 'application/octet-stream' },
+    })(url, init);
+  };
+});
+
+test.after(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+test('HTML 预览：从数据平台取回 HTML 原文，按同源路由返回并缓存', async () => {
+  const first = await handleDomeryArtifactHtml(config, htmlRequest());
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get('content-type'), 'text/html; charset=utf-8');
+  assert.match(await first.text(), /报告/);
+  assert.equal(fileFetches, 1);
+
+  const second = await handleDomeryArtifactHtml(config, htmlRequest());
+  assert.equal(second.status, 200);
+  assert.match(await second.text(), /报告/);
+  assert.equal(fileFetches, 1, '同一会话和文件应命中缓存');
+});
+
+test('HTML 预览：只接受 HTML 文件，缺参数返回 400', async () => {
+  const ppt = await handleDomeryArtifactHtml(config, htmlRequest('conv-2', 'deck.pptx'));
+  assert.equal(ppt.status, 400);
+  assert.match(await ppt.text(), /只能预览 HTML 产物/);
+
+  const missing = await handleDomeryArtifactHtml(config, new Request(
+    'http://127.0.0.1:63164/api/ai-dashboard/artifact/html',
+  ));
+  assert.equal(missing.status, 400);
+
+  const nonexistent = await handleDomeryArtifactHtml(config, htmlRequest('conv-3', 'missing.html'));
+  assert.equal(nonexistent.status, 502);
+  assert.match(await nonexistent.text(), /没有找到 HTML 产物/);
+});
+
+test('HTML 预览：没有登录时返回 502 提示', async () => {
+  const missingToken = join(dir, 'missing-token');
+  const response = await handleDomeryArtifactHtml(
+    { ...config, tokenFile: missingToken },
+    htmlRequest('conv-4', 'report.html'),
+  );
+  assert.equal(response.status, 502);
+  assert.match(await response.text(), /还没有登录/);
+});
+
+test('HTML 预览：数据平台或文件请求失败时返回可读错误', async () => {
+  globalThis.fetch = async () => new Response('bad gateway', { status: 502 });
+  const response = await handleDomeryArtifactHtml(config, htmlRequest('conv-5', 'report.html'));
+  assert.equal(response.status, 502);
+  assert.match(await response.text(), /HTTP 502/);
+});

@@ -1,0 +1,91 @@
+{
+  "name": "dsh-ai-dashboard",
+  "version": "1.0.0",
+  "description": "管理数据平台语义库、数据连接与数据项，并把分析结论生成 HTML 看板，支持在 DSH 内预览。",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": {
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "default": "./lib/client.js"
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "locale",
+    "docs",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-runtime",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-ui-tool"
+      ],
+      "platform": "web"
+    }
+  },
+  "dshx": {
+    "contributes": {
+      "tools": [
+        "html_dashboard_set_token",
+        "html_dashboard_oauth_login",
+        "html_dashboard_oauth_login_wait",
+        "html_dashboard_generate",
+        "html_dashboard_poll",
+        "html_dashboard_fetch_artifact",
+        "semantic_repo_list",
+        "semantic_repo_detail",
+        "semantic_repo_create",
+        "semantic_repo_update",
+        "semantic_repo_delete",
+        "data_connection_engines",
+        "data_connection_list",
+        "data_connection_detail",
+        "data_connection_create",
+        "data_connection_update",
+        "data_connection_delete",
+        "data_connection_verify",
+        "data_database_list",
+        "data_table_list"
+      ],
+      "skills": [
+        "data-report-html"
+      ]
+    }
+  },
+  "scripts": {
+    "build": "bash scripts/build.sh",
+    "build:test": "DOMERY_BASE_URL=https://testdomery.woa.com npm run build",
+    "pack:test": "bash scripts/pack_env.sh test",
+    "pack:tarball": "npm pack --pack-destination dist",
+    "test": "node --experimental-strip-types --test test/*.test.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.client.json --noEmit",
+    "pack:prod": "bash scripts/pack_env.sh prod"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "~18.3.1",
+    "react": "^18.2.0",
+    "tsdown": "^0.19.0",
+    "typescript": "^5.7.3"
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.2"
+  }
+}
