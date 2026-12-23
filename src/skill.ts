@@ -24,7 +24,7 @@ const CANDIDATES: SkillCandidate[] = [{
 
 const BODY = `# 数据报告结论生成 HTML
 
-本技能只做一件事：把**已有的数据报告 / 分析结论**转成 HTML 页面（看板）。插件另外提供数据平台语义库、数据连接与数据项的 CRUD 工具（semantic_repo_* / data_connection_* / data_database_list / data_table_list），不在本技能范围内。本技能不负责查数据、做分析、选择知识库，也不生成 PPT / 插画报告，不提供分析产物文件下载。
+本技能只做一件事：把**已有的数据报告 / 分析结论**转成 HTML 页面（看板）。插件另外提供数据平台语义库、知识项与数据连接的管理工具（semantic_repo_* / knowledge_item_list / data_connection_* / data_database_list / data_table_list），不在本技能范围内。本技能不负责查数据、做分析、选择知识库，也不生成 PPT / 插画报告，不提供分析产物文件下载。
 
 ## 报告样式
 

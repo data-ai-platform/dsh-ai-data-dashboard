@@ -7,6 +7,7 @@ import {
   normalizeConnectionList,
   normalizeDatabaseList,
   normalizeEngines,
+  normalizeKnowledgeItemsByRepo,
   normalizeRepo,
   normalizeRepoList,
   normalizeTableList,
@@ -207,6 +208,35 @@ test('normalizeVerifyResult：读取 ok/success/message/latency 与错误', () =
   assert.equal(normalizeVerifyResult({ data: { status: 'FAILED', message: 'timeout' } }).ok, false);
   assert.equal(normalizeVerifyResult({ data: true }).ok, true);
   assert.equal(normalizeVerifyResult({ data: {} }).ok, true);
+});
+
+test('normalizeKnowledgeItemsByRepo：按语义库聚合 repo_list 的知识项并去重', () => {
+  const result = normalizeKnowledgeItemsByRepo({
+    code: 0,
+    data: {
+      user: [
+        { repo_id: 'r-1', name: '销售语义库', items: [
+          { item_id: 'i-1', name: '订单表', description: '订单明细' },
+          { item_id: 'i-2', item_name: '客户表' },
+        ] },
+        { repo_id: 'r-empty', name: '空库', items: [] },
+      ],
+      market: [
+        { repo_id: 'market-1', name: '美股数据', items: [
+          { item_id: 'market-i-1', name: 'EOD 行情', description: '日线' },
+        ] },
+        { repo_id: 'r-1', name: '重复库', items: [
+          { item_id: 'i-1', name: '订单表', description: '订单明细' },
+        ] },
+      ],
+    },
+  });
+  assert.deepEqual(Object.keys(result).sort(), ['market-1', 'r-1', 'r-empty']);
+  assert.deepEqual(result['r-1'].map((item) => item.itemId), ['i-1', 'i-2']);
+  assert.equal(result['r-1'][0].description, '订单明细');
+  assert.equal(result['r-1'][1].name, '客户表');
+  assert.equal(result['market-1'][0].name, 'EOD 行情');
+  assert.deepEqual(result['r-empty'], []);
 });
 
 test('参数归一化辅助函数', () => {

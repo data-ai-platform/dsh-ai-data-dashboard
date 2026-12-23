@@ -23,6 +23,7 @@ test('插件介绍：locale meta、详情文档与动图齐全', () => {
     'semantic_repo_list', 'semantic_repo_detail', 'semantic_repo_create', 'semantic_repo_update', 'semantic_repo_delete',
     'data_connection_engines', 'data_connection_list', 'data_connection_detail', 'data_connection_create', 'data_connection_update', 'data_connection_delete', 'data_connection_verify',
     'data_database_list', 'data_table_list',
+    'knowledge_item_list',
   ]);
   assert.deepEqual(manifest.dshx.contributes.skills, ['data-report-html']);
 
@@ -195,10 +196,10 @@ test('数据资产管理界面：四个页签、双语 CRUD 文案与 Skills 路
   for (const locale of ['zh', 'en']) {
     const messages = readJson(`locale/${locale}.json`).messages;
     for (const key of [
-      'tabRepos', 'tabConnections', 'tabItems', 'tabArtifacts',
+      'tabRepos', 'tabConnections', 'tabKnowledge', 'tabArtifacts',
       'reposTitle', 'repoCreateButton', 'repoDeleteTitle',
-      'connectionsTitle', 'connCreateButton', 'connTestButton', 'connViewItems',
-      'itemsTitle', 'itemsDatabasesTitle', 'itemsTablesTitle', 'itemsSelectDatabaseHint',
+      'connectionsTitle', 'connCreateButton', 'connTestButton',
+      'knowledgeTitle', 'knowledgeLibraryLabel', 'knowledgeItemsTitle', 'knowledgeEmpty', 'repoViewItems',
       'paginationPrev', 'paginationNext', 'commonDelete', 'commonSave',
     ]) {
       assert.equal(typeof messages[key], 'string', `${locale}.${key}`);
@@ -212,7 +213,7 @@ test('数据资产管理界面：四个页签、双语 CRUD 文案与 Skills 路
   assert.match(client, /<SkillsPanel/);
   assert.match(client, /id: 'repos', labelKey: 'tabRepos'/);
   assert.match(client, /id: 'connections', labelKey: 'tabConnections'/);
-  assert.match(client, /id: 'items', labelKey: 'tabItems'/);
+  assert.match(client, /id: 'knowledge', labelKey: 'tabKnowledge'/);
   assert.match(client, /id: 'artifacts', labelKey: 'tabArtifacts'/);
   assert.match(client, /\/api\/ai-dashboard\/skills\//);
   const host = readFileSync(join(root, 'src/index.ts'), 'utf8')
@@ -221,4 +222,5 @@ test('数据资产管理界面：四个页签、双语 CRUD 文案与 Skills 路
   assert.match(host, /name: 'data_connection_create'/);
   assert.match(host, /name: 'data_database_list'/);
   assert.match(host, /name: 'data_table_list'/);
+  assert.match(host, /name: 'knowledge_item_list'/);
 });

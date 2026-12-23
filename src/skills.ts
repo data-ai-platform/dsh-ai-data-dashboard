@@ -27,6 +27,12 @@ export interface SemanticRepo {
   raw: Record<string, unknown>;
 }
 
+export interface KnowledgeItem {
+  itemId: string;
+  name: string;
+  description: string;
+}
+
 export interface DataConnection {
   connectionId: string;
   name: string;
@@ -310,6 +316,51 @@ export function normalizeRepoList(raw: unknown): ListResult<SemanticRepo> {
       .map(normalizeRepo)
       .filter((repo) => repo.repoId !== ''),
   };
+}
+
+export function normalizeKnowledgeItem(raw: unknown): KnowledgeItem {
+  const node = asRecord(raw);
+  return {
+    itemId: firstString(node, ['item_id', 'itemId', 'knowledge_id', 'knowledgeId', 'id', 'uuid']),
+    name: firstString(node, ['item_name', 'itemName', 'name', 'title', 'label']) || '未命名知识项',
+    description: firstString(node, ['description', 'desc', 'remark']),
+  };
+}
+
+/**
+ * 将 repo_list（按语义库分组返回 items 的只读接口）归一化为 repoId → 知识项列表。
+ * 知识项始终归属于语义库，而不是数据连接。
+ */
+export function normalizeKnowledgeItemsByRepo(raw: unknown): Record<string, KnowledgeItem[]> {
+  const outer = asRecord(raw);
+  const data = outer.data !== undefined ? outer.data : raw;
+  const groups = Array.isArray(data) ? data : Object.values(asRecord(data));
+  const out: Record<string, KnowledgeItem[]> = {};
+  const seen: Record<string, Set<string>> = {};
+  for (const group of groups) {
+    const repos = Array.isArray(group)
+      ? group
+      : Array.isArray(asRecord(group).list)
+        ? asRecord(group).list as unknown[]
+        : [];
+    for (const entry of repos) {
+      const repo = asRecord(entry);
+      const repoId = firstString(repo, ['repo_id', 'repoId', 'id']);
+      if (!repoId) continue;
+      const items = asArray(repo.items ?? repo.item_list ?? repo.knowledge_list ?? repo.knowledge ?? repo.children)
+        .map(normalizeKnowledgeItem)
+        .filter((item) => item.itemId !== '' || item.name !== '未命名知识项');
+      const target = out[repoId] ?? (out[repoId] = []);
+      const keys = seen[repoId] ?? (seen[repoId] = new Set());
+      for (const item of items) {
+        const key = `${item.itemId}\u0000${item.name}`;
+        if (keys.has(key)) continue;
+        keys.add(key);
+        target.push(item);
+      }
+    }
+  }
+  return out;
 }
 
 export function normalizeConnection(raw: unknown): DataConnection {

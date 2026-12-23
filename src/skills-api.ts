@@ -345,6 +345,12 @@ export function createSkillsApiHandler(config: DomeryConfig) {
         }));
       }
 
+      if (route === 'knowledge-items') {
+        if (method !== 'GET') return fail(405, 'METHOD_NOT_ALLOWED', '不支持的请求方法');
+        // 开放文档没有知识项 CRUD action；这里复用只读 repo_list，按语义库返回 items。
+        return dataResponse(await api.knowledgeRepoList());
+      }
+
       return fail(404, 'NOT_FOUND', '接口不存在');
     } catch (error) {
       return errorResponse(error);

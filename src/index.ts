@@ -20,12 +20,12 @@ export const inject = ['tools', 'skills', 'systemPrompt'];
 
 
 const PROMPT = `## AI 数据看板
-本插件提供两部分能力：数据平台语义库 / 数据连接 / 数据项管理，以及把数据报告 / 分析结论生成 HTML 看板。不负责查数据、做分析，也不生成 PPT、插画报告或提供会话文件下载。
+本插件提供两部分能力：数据平台语义库 / 知识项 / 数据连接管理，以及把数据报告 / 分析结论生成 HTML 看板。不负责查数据、做分析，也不生成 PPT、插画报告或提供会话文件下载。
 
-### 语义库、数据连接与数据项
+### 语义库、知识项与数据连接
 用户要查看、创建、修改或删除语义库时，使用 semantic_repo_list / semantic_repo_detail / semantic_repo_create / semantic_repo_update / semantic_repo_delete。列表可用 repoType 与分页；更新至少传 name 或 desc 之一；删除前先确认 repoId 并向用户确认，删除是软删且可能因已发布/已分享被拒绝。
 用户要管理数据连接时，先用 data_connection_engines 查看引擎与参数字段，再用 data_connection_list / data_connection_detail / data_connection_create / data_connection_update / data_connection_delete / data_connection_verify。connectionId 必填；params 的字段结构按引擎描述准备，密码等敏感信息只提交给平台，绝不在回复中复述；引擎变更等高风险操作可传 confirm=true；删除前先确认连接未被语义库引用。
-用户要看“数据项”时，使用 data_database_list / data_table_list 浏览数据连接下的数据库与表元数据（只读）。parentPath 用数据库节点的 path。平台开放接口不支持建库、删库、改表等 DDL，不要承诺或编造这些写操作。
+用户要看语义库下的知识项时，使用 knowledge_item_list（repoId 必填，可按 keyword 过滤）。知识项以语义库为维度管理，不要按数据连接维度管理；开放文档未提供知识项的创建/更新/删除 action，不要编造这些写操作。如果要查看数据连接下的数据库/表元数据，可使用 data_database_list / data_table_list（只读，parentPath 用数据库节点的 path）；平台开放接口不支持建库、删库、改表等 DDL。
 执行写操作前确认目标 ID，完成后返回关键结果与 ID；鉴权失败按下方登录流程处理。
 
 ### HTML 看板
@@ -258,6 +258,7 @@ export function apply(ctx: Context, config: DomeryConfig): void {
         { path: `${SKILLS_API_PREFIX}/connection-verify`, methods: ['POST'], name: 'verify' },
         { path: `${SKILLS_API_PREFIX}/databases`, methods: ['GET'], name: 'databases' },
         { path: `${SKILLS_API_PREFIX}/tables`, methods: ['GET'], name: 'tables' },
+        { path: `${SKILLS_API_PREFIX}/knowledge-items`, methods: ['GET'], name: 'knowledge-items' },
       ];
       for (const route of skillsRoutes) {
         scoped.effect(() => {

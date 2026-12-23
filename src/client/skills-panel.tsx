@@ -12,27 +12,24 @@ import {
   asString,
   normalizeConnection,
   normalizeConnectionList,
-  normalizeDatabaseList,
   normalizeEngines,
+  normalizeKnowledgeItemsByRepo,
   normalizeRepo,
   normalizeRepoList,
-  normalizeTableList,
   normalizeVerifyResult,
   REPO_TYPES,
   type ConnectionEngine,
   type DataConnection,
-  type DatabaseNode,
   type EngineField,
+  type KnowledgeItem,
   type RepoType,
   type SemanticRepo,
-  type TableNode,
   type VerifyResult,
 } from '../skills.ts';
 
 export type Translate = (key: string, params?: Record<string, unknown>) => string;
 
 const REPO_PAGE_SIZE = 20;
-const ITEM_PAGE_SIZE = 50;
 
 const colors = {
   text: 'var(--dsw-alias-label-primary, #1f2329)',
@@ -1365,9 +1362,9 @@ export function SkillsPanel({
 }: {
   t: Translate;
   getLocaleId?: () => string | undefined;
-  section: 'repos' | 'connections' | 'items';
+  section: 'repos' | 'connections' | 'knowledge';
   active: boolean;
-  onSectionChange?: (section: 'repos' | 'connections' | 'items') => void;
+  onSectionChange?: (section: 'repos' | 'connections' | 'knowledge') => void;
 }) {
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string }>();
   const [repos, setRepos] = useState<{
@@ -1385,22 +1382,16 @@ export function SkillsPanel({
   const [connKeyword, setConnKeyword] = useState('');
   const [connTest, setConnTest] = useState<Record<string, { loading?: boolean; result?: VerifyResult; error?: string }>>({});
 
-  const [selectedConnectionId, setSelectedConnectionId] = useState('');
-  const [dbs, setDbs] = useState<{
-    items: DatabaseNode[]; total?: number; hasMore: boolean; loading: boolean; error: string;
-  }>({ items: [], hasMore: false, loading: false, error: '' });
-  const [dbKeywordInput, setDbKeywordInput] = useState('');
-  const [dbKeyword, setDbKeyword] = useState('');
-  const [dbPage, setDbPage] = useState(1);
-  const [dbReload, setDbReload] = useState(0);
-  const [selectedDb, setSelectedDb] = useState<DatabaseNode>();
-  const [tables, setTables] = useState<{
-    items: TableNode[]; total?: number; hasMore: boolean; loading: boolean; error: string;
-  }>({ items: [], hasMore: false, loading: false, error: '' });
-  const [tableKeywordInput, setTableKeywordInput] = useState('');
-  const [tableKeyword, setTableKeyword] = useState('');
-  const [tablePage, setTablePage] = useState(1);
-  const [tableReload, setTableReload] = useState(0);
+  const [knowledgeLibs, setKnowledgeLibs] = useState<{
+    items: SemanticRepo[]; loading: boolean; error: string;
+  }>({ items: [], loading: false, error: '' });
+  const [knowledgeLibId, setKnowledgeLibId] = useState('');
+  const [knowledgeItems, setKnowledgeItems] = useState<{
+    map: Record<string, KnowledgeItem[]>; loading: boolean; error: string;
+  }>({ map: {}, loading: false, error: '' });
+  const [knowledgeReload, setKnowledgeReload] = useState(0);
+  const [itemKeywordInput, setItemKeywordInput] = useState('');
+  const [itemKeyword, setItemKeyword] = useState('');
 
   const [engines, setEngines] = useState<{
     items: ConnectionEngine[]; loading: boolean; error: string; loaded: boolean;
@@ -1457,82 +1448,56 @@ export function SkillsPanel({
   }, [active, connKeyword, connectionsReload]);
 
   useEffect(() => {
-    if (connections.items.length === 0) return;
-    if (!selectedConnectionId) {
-      setSelectedConnectionId(connections.items[0].connectionId);
-      return;
-    }
-    if (section === 'items' && !connections.items.some((item) => item.connectionId === selectedConnectionId)) {
-      setSelectedConnectionId(connections.items[0].connectionId);
-    }
-  }, [connections.items, selectedConnectionId, section]);
-
-  useEffect(() => {
-    setSelectedDb(undefined);
-    setDbPage(1);
-    setTablePage(1);
-    setDbKeyword('');
-    setDbKeywordInput('');
-    setTableKeyword('');
-    setTableKeywordInput('');
-  }, [selectedConnectionId]);
-
-  useEffect(() => {
-    if (!active || section !== 'items' || !selectedConnectionId) return undefined;
+    if (!active || section !== 'knowledge') return undefined;
     const controller = new AbortController();
-    setDbs((current) => ({ ...current, loading: true, error: '' }));
-    void skillsQuery<unknown>('databases', {
-      connectionId: selectedConnectionId,
-      keyword: dbKeyword,
-      pageNo: dbPage,
-      pageSize: ITEM_PAGE_SIZE,
+    setKnowledgeLibs((current) => ({ ...current, loading: true, error: '' }));
+    void skillsQuery<unknown>('repos', {
+      repoType: 'all',
+      pageNo: 1,
+      pageSize: 500,
     }, controller.signal)
       .then((raw) => {
         if (controller.signal.aborted) return;
-        const list = normalizeDatabaseList(raw);
-        setDbs({
-          items: list.items,
-          ...(list.total !== undefined ? { total: list.total } : {}),
-          hasMore: list.hasMore ?? list.items.length >= ITEM_PAGE_SIZE,
+        setKnowledgeLibs({ items: normalizeRepoList(raw).items, loading: false, error: '' });
+      })
+      .catch((reason) => {
+        if (controller.signal.aborted) return;
+        setKnowledgeLibs((current) => ({ ...current, loading: false, error: errorMessage(reason) }));
+      });
+    return () => controller.abort();
+  }, [active, section, knowledgeReload]);
+
+  useEffect(() => {
+    if (!active || section !== 'knowledge') return undefined;
+    const controller = new AbortController();
+    setKnowledgeItems((current) => ({ ...current, loading: true, error: '' }));
+    void skillsQuery<unknown>('knowledge-items', {}, controller.signal)
+      .then((raw) => {
+        if (controller.signal.aborted) return;
+        setKnowledgeItems({
+          map: normalizeKnowledgeItemsByRepo(raw),
           loading: false,
           error: '',
         });
       })
       .catch((reason) => {
         if (controller.signal.aborted) return;
-        setDbs((current) => ({ ...current, loading: false, error: errorMessage(reason) }));
+        setKnowledgeItems((current) => ({ ...current, loading: false, error: errorMessage(reason) }));
       });
     return () => controller.abort();
-  }, [active, section, selectedConnectionId, dbKeyword, dbPage, dbReload]);
+  }, [active, section, knowledgeReload]);
 
   useEffect(() => {
-    if (!active || section !== 'items' || !selectedConnectionId || !selectedDb) return undefined;
-    const controller = new AbortController();
-    setTables((current) => ({ ...current, loading: true, error: '' }));
-    void skillsQuery<unknown>('tables', {
-      connectionId: selectedConnectionId,
-      ...(selectedDb.path.length > 0 ? { parentPath: JSON.stringify(selectedDb.path) } : {}),
-      keyword: tableKeyword,
-      pageNo: tablePage,
-      pageSize: ITEM_PAGE_SIZE,
-    }, controller.signal)
-      .then((raw) => {
-        if (controller.signal.aborted) return;
-        const list = normalizeTableList(raw);
-        setTables({
-          items: list.items,
-          ...(list.total !== undefined ? { total: list.total } : {}),
-          hasMore: list.hasMore ?? list.items.length >= ITEM_PAGE_SIZE,
-          loading: false,
-          error: '',
-        });
-      })
-      .catch((reason) => {
-        if (controller.signal.aborted) return;
-        setTables((current) => ({ ...current, loading: false, error: errorMessage(reason) }));
-      });
-    return () => controller.abort();
-  }, [active, section, selectedConnectionId, selectedDb, tableKeyword, tablePage, tableReload]);
+    if (knowledgeLibs.items.length === 0) return;
+    if (!knowledgeLibId || !knowledgeLibs.items.some((item) => item.repoId === knowledgeLibId)) {
+      setKnowledgeLibId(knowledgeLibs.items[0].repoId);
+    }
+  }, [knowledgeLibs.items, knowledgeLibId]);
+
+  useEffect(() => {
+    setItemKeyword('');
+    setItemKeywordInput('');
+  }, [knowledgeLibId]);
 
   const loadEngines = useCallback(async (force = false) => {
     if (!force && (engines.loading || engines.loaded)) return;
@@ -1658,15 +1623,6 @@ export function SkillsPanel({
     }
   }
 
-  function changeConnection(connectionId: string) {
-    setSelectedConnectionId(connectionId);
-    setSelectedDb(undefined);
-    setDbs({ items: [], hasMore: false, loading: false, error: '' });
-    setTables({ items: [], hasMore: false, loading: false, error: '' });
-  }
-
-  const selectedConnection = connections.items.find((item) => item.connectionId === selectedConnectionId);
-
   function renderRepos() {
     return (
       <div>
@@ -1722,6 +1678,16 @@ export function SkillsPanel({
                 </div>
               </div>
               <div style={styles.actions}>
+                <button
+                  type="button"
+                  style={styles.outlineButton}
+                  onClick={() => {
+                    setKnowledgeLibId(repo.repoId);
+                    onSectionChange?.('knowledge');
+                  }}
+                >
+                  {t('repoViewItems')}
+                </button>
                 <button type="button" style={styles.outlineButton} onClick={() => { void openRepoDetail(repo); }}>
                   {t('commonDetail')}
                 </button>
@@ -1868,216 +1834,128 @@ export function SkillsPanel({
     );
   }
 
-  function renderItems() {
+  function renderKnowledge() {
+    const selectedLib = knowledgeLibs.items.find((repo) => repo.repoId === knowledgeLibId);
+    const allItems = knowledgeLibId ? (knowledgeItems.map[knowledgeLibId] ?? []) : [];
+    const needle = itemKeyword.toLowerCase();
+    const visibleItems = needle
+      ? allItems.filter((item) => `${item.name} ${item.itemId} ${item.description}`.toLowerCase().includes(needle))
+      : allItems;
     return (
       <div>
         <div style={styles.sectionHead}>
           <div>
-            <h2 style={styles.h2}>{t('itemsTitle')}</h2>
-            <p style={styles.hint}>{t('itemsHint')}</p>
+            <h2 style={styles.h2}>{t('knowledgeTitle')}</h2>
+            <p style={styles.hint}>{t('knowledgeHint')}</p>
           </div>
           <div style={styles.actions}>
             <button
               type="button"
               style={styles.outlineButton}
-              onClick={() => {
-                setDbReload((value) => value + 1);
-                setTableReload((value) => value + 1);
-              }}
+              onClick={() => setKnowledgeReload((value) => value + 1)}
+              disabled={knowledgeLibs.loading || knowledgeItems.loading}
             >
-              {t('commonRefresh')}
+              {knowledgeLibs.loading || knowledgeItems.loading ? t('commonLoading') : t('commonRefresh')}
             </button>
           </div>
         </div>
         <div style={styles.toolbar}>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
-            <span style={{ color: colors.muted }}>{t('itemsConnectionLabel')}</span>
+            <span style={{ color: colors.muted }}>{t('knowledgeLibraryLabel')}</span>
             <select
               style={styles.select}
-              value={selectedConnectionId}
-              onChange={(event) => changeConnection(event.target.value)}
+              value={knowledgeLibId}
+              onChange={(event) => setKnowledgeLibId(event.target.value)}
             >
-              {connections.items.length === 0 && <option value="">{t('itemsNoConnectionOption')}</option>}
-              {connections.items.map((conn) => (
-                <option key={conn.connectionId} value={conn.connectionId}>
-                  {conn.name} ({conn.connectionId})
+              {knowledgeLibs.items.length === 0 && <option value="">{t('knowledgeLibraryPlaceholder')}</option>}
+              {knowledgeLibs.items.map((repo) => (
+                <option key={repo.repoId} value={repo.repoId}>
+                  {repo.name}（{repoTypeLabel(repo.repoType, t)}）
                 </option>
               ))}
             </select>
           </label>
-          {selectedConnection && (
-            <span style={{ ...styles.hint }}>{selectedConnection.engineCode || ''}</span>
-          )}
         </div>
-        {connections.error && <div role="alert" style={{ ...styles.errorBox, marginBottom: 10 }}>{connections.error}</div>}
-        {connections.items.length === 0 && !connections.loading && (
+        {knowledgeLibs.error && <div role="alert" style={{ ...styles.errorBox, marginBottom: 10 }}>{knowledgeLibs.error}</div>}
+        {knowledgeLibs.items.length === 0 && !knowledgeLibs.loading && (
           <div style={styles.empty}>
-            <div>{t('itemsNeedConnection')}</div>
+            <div>{t('knowledgeNeedLibrary')}</div>
             {onSectionChange && (
-              <button type="button" style={{ ...styles.primaryButton, marginTop: 10 }} onClick={() => onSectionChange('connections')}>
-                {t('itemsGoConnections')}
+              <button type="button" style={{ ...styles.primaryButton, marginTop: 10 }} onClick={() => onSectionChange('repos')}>
+                {t('knowledgeGoRepos')}
               </button>
             )}
           </div>
         )}
-        {connections.items.length > 0 && (
-          <>
-            <div style={{ ...styles.card, marginBottom: 12 }}>
-              <div style={styles.between}>
-                <strong style={{ fontSize: 13.5 }}>{t('itemsDatabasesTitle')}</strong>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <input
-                    style={styles.inlineInput}
-                    value={dbKeywordInput}
-                    placeholder={t('itemsDatabaseSearch')}
-                    onChange={(event) => setDbKeywordInput(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') {
-                        setDbKeyword(dbKeywordInput.trim());
-                        setDbPage(1);
-                        setDbReload((value) => value + 1);
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    style={styles.outlineButton}
-                    onClick={() => {
-                      setDbKeyword(dbKeywordInput.trim());
-                      setDbPage(1);
-                      setDbReload((value) => value + 1);
-                    }}
-                  >
-                    {t('commonSearch')}
-                  </button>
-                </div>
-              </div>
-              {dbs.error && <div role="alert" style={{ ...styles.errorBox, marginTop: 10 }}>{dbs.error}</div>}
-              {dbs.loading && <div style={{ ...styles.hint, marginTop: 10 }}>{t('commonLoading')}</div>}
-              {!dbs.loading && !dbs.error && dbs.items.length === 0 && (
-                <div style={{ ...styles.hint, marginTop: 10 }}>{t('itemsDatabasesEmpty')}</div>
-              )}
-              {dbs.items.length > 0 && (
-                <div style={{ marginTop: 8, border: `1px solid ${colors.border}`, borderRadius: 8, overflow: 'hidden' }}>
-                  <div style={styles.tableHead}>
-                    <span>{t('itemsColName')}</span>
-                    <span>{t('itemsColType')}</span>
-                    <span>{t('itemsColPath')}</span>
-                    <span>{t('itemsColComment')}</span>
+        {knowledgeLibs.items.length > 0 && (
+          <div style={styles.card}>
+            <div style={styles.between}>
+              <div>
+                <strong style={{ fontSize: 13.5 }}>{t('knowledgeItemsTitle')}</strong>
+                {selectedLib && (
+                  <div style={{ ...styles.hint, marginTop: 3 }}>
+                    {t('knowledgeSelectedLibrary', { name: selectedLib.name, type: repoTypeLabel(selectedLib.repoType, t) })}
                   </div>
-                  {dbs.items.map((node) => {
-                    const isSelected = selectedDb?.key === node.key;
-                    return (
-                      <div
-                        key={node.key}
-                        style={{ ...styles.tableRow, background: isSelected ? 'var(--dsw-alias-bg-layer-2)' : 'transparent' }}
-                      >
-                        <button
-                          type="button"
-                          style={{ ...styles.outlineButton, border: 'none', padding: 0, textAlign: 'start', fontWeight: isSelected ? 600 : 400 }}
-                          onClick={() => {
-                            setSelectedDb(node);
-                            setTablePage(1);
-                            setTableKeyword('');
-                            setTableKeywordInput('');
-                          }}
-                        >
-                          {node.name}
-                        </button>
-                        <span>{node.type || '—'}</span>
-                        <span style={{ ...styles.mono, color: colors.muted }}>{node.path.length ? node.path.join(' / ') : '—'}</span>
-                        <span style={{ color: colors.muted, wordBreak: 'break-word' }}>{node.comment || '—'}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-              {(dbs.items.length > 0 || (dbs.total ?? 0) > 0) && (
-                <Pagination
-                  t={t}
-                  pageNo={dbPage}
-                  {...(dbs.total !== undefined ? { total: dbs.total } : {})}
-                  hasMore={dbs.hasMore}
-                  onPage={(next) => setDbPage(next)}
+                )}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <input
+                  style={styles.inlineInput}
+                  value={itemKeywordInput}
+                  placeholder={t('knowledgeSearchPlaceholder')}
+                  onChange={(event) => setItemKeywordInput(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') setItemKeyword(itemKeywordInput.trim());
+                  }}
                 />
-              )}
-            </div>
-
-            <div style={{ ...styles.card, marginBottom: 12 }}>
-              <div style={styles.between}>
-                <div>
-                  <strong style={{ fontSize: 13.5 }}>{t('itemsTablesTitle')}</strong>
-                  {selectedDb && (
-                    <div style={{ ...styles.hint, marginTop: 3 }}>
-                      {t('itemsSelectedDatabase', { path: selectedDb.path.length ? selectedDb.path.join(' / ') : selectedDb.name })}
-                    </div>
-                  )}
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <input
-                    style={{ ...styles.inlineInput, opacity: selectedDb ? 1 : 0.6 }}
-                    value={tableKeywordInput}
-                    disabled={!selectedDb}
-                    placeholder={t('itemsTableSearch')}
-                    onChange={(event) => setTableKeywordInput(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' && selectedDb) {
-                        setTableKeyword(tableKeywordInput.trim());
-                        setTablePage(1);
-                        setTableReload((value) => value + 1);
-                      }
-                    }}
-                  />
+                <button type="button" style={styles.outlineButton} onClick={() => setItemKeyword(itemKeywordInput.trim())}>
+                  {t('commonSearch')}
+                </button>
+                {itemKeyword && (
                   <button
                     type="button"
-                    style={styles.outlineButton}
-                    disabled={!selectedDb}
+                    style={styles.button}
                     onClick={() => {
-                      setTableKeyword(tableKeywordInput.trim());
-                      setTablePage(1);
-                      setTableReload((value) => value + 1);
+                      setItemKeywordInput('');
+                      setItemKeyword('');
                     }}
                   >
-                    {t('commonSearch')}
+                    {t('commonClear')}
                   </button>
-                </div>
+                )}
               </div>
-              {!selectedDb && <div style={{ ...styles.hint, marginTop: 10 }}>{t('itemsSelectDatabaseHint')}</div>}
-              {selectedDb && tables.error && <div role="alert" style={{ ...styles.errorBox, marginTop: 10 }}>{tables.error}</div>}
-              {selectedDb && tables.loading && <div style={{ ...styles.hint, marginTop: 10 }}>{t('commonLoading')}</div>}
-              {selectedDb && !tables.loading && !tables.error && tables.items.length === 0 && (
-                <div style={{ ...styles.hint, marginTop: 10 }}>{t('itemsTablesEmpty')}</div>
-              )}
-              {selectedDb && tables.items.length > 0 && (
+            </div>
+            {selectedLib?.description && <p style={{ ...styles.desc, marginTop: 6 }}>{selectedLib.description}</p>}
+            {knowledgeItems.error && <div role="alert" style={{ ...styles.errorBox, marginTop: 10 }}>{knowledgeItems.error}</div>}
+            {(knowledgeItems.loading || knowledgeLibs.loading) && (
+              <div style={{ ...styles.hint, marginTop: 10 }}>{t('commonLoading')}</div>
+            )}
+            {!knowledgeItems.loading && !knowledgeItems.error && visibleItems.length === 0 && (
+              <div style={{ ...styles.hint, marginTop: 10 }}>{t('knowledgeEmpty')}</div>
+            )}
+            {!knowledgeItems.loading && visibleItems.length > 0 && (
+              <>
+                <div style={{ ...styles.hint, marginTop: 8 }}>{t('knowledgeCount', { total: visibleItems.length })}</div>
                 <div style={{ marginTop: 8, border: `1px solid ${colors.border}`, borderRadius: 8, overflow: 'hidden' }}>
-                  <div style={{ ...styles.tableHead, gridTemplateColumns: 'minmax(150px, 1.2fr) 100px minmax(140px, 1.6fr)' }}>
-                    <span>{t('itemsColTable')}</span>
-                    <span>{t('itemsColType')}</span>
-                    <span>{t('itemsColComment')}</span>
+                  <div style={{ ...styles.tableHead, gridTemplateColumns: 'minmax(150px, 1.2fr) minmax(120px, 1fr) minmax(160px, 1.6fr)' }}>
+                    <span>{t('knowledgeColName')}</span>
+                    <span>{t('knowledgeColId')}</span>
+                    <span>{t('knowledgeColDescription')}</span>
                   </div>
-                  {tables.items.map((table) => (
+                  {visibleItems.map((item) => (
                     <div
-                      key={table.key}
-                      style={{ ...styles.tableRow, gridTemplateColumns: 'minmax(150px, 1.2fr) 100px minmax(140px, 1.6fr)' }}
+                      key={`${item.itemId}:${item.name}`}
+                      style={{ ...styles.tableRow, gridTemplateColumns: 'minmax(150px, 1.2fr) minmax(120px, 1fr) minmax(160px, 1.6fr)' }}
                     >
-                      <span style={{ ...styles.mono, fontWeight: 500 }}>{table.name}</span>
-                      <span>{table.type || '—'}</span>
-                      <span style={{ color: colors.muted, wordBreak: 'break-word' }}>{table.comment || '—'}</span>
+                      <span style={{ fontWeight: 500, wordBreak: 'break-word' }}>{item.name}</span>
+                      <span style={{ ...styles.mono, color: colors.muted }}>{item.itemId || '—'}</span>
+                      <span style={{ color: colors.muted, wordBreak: 'break-word' }}>{item.description || '—'}</span>
                     </div>
                   ))}
                 </div>
-              )}
-              {selectedDb && (tables.items.length > 0 || (tables.total ?? 0) > 0) && (
-                <Pagination
-                  t={t}
-                  pageNo={tablePage}
-                  {...(tables.total !== undefined ? { total: tables.total } : {})}
-                  hasMore={tables.hasMore}
-                  onPage={(next) => setTablePage(next)}
-                />
-              )}
-            </div>
-          </>
+              </>
+            )}
+          </div>
         )}
       </div>
     );
@@ -2089,7 +1967,7 @@ export function SkillsPanel({
         {notice && <NoticeBar notice={notice} t={t} onClose={() => setNotice(undefined)} />}
         {section === 'repos' && renderRepos()}
         {section === 'connections' && renderConnections()}
-        {section === 'items' && renderItems()}
+        {section === 'knowledge' && renderKnowledge()}
       </div>
 
       {repoDialog && (
@@ -2190,21 +2068,10 @@ export function SkillsPanel({
               <div style={styles.modalFoot}>
                 <button
                   type="button"
-                  style={{ ...styles.outlineButton, marginInlineEnd: 'auto' }}
+                  style={styles.outlineButton}
                   onClick={() => { void testSavedConnection(detail.conn!.connectionId); }}
                 >
                   {t('connTestButton')}
-                </button>
-                <button
-                  type="button"
-                  style={styles.primaryButton}
-                  onClick={() => {
-                    closeDetail();
-                    changeConnection(detail.conn!.connectionId);
-                    onSectionChange?.('items');
-                  }}
-                >
-                  {t('connViewItems')}
                 </button>
               </div>
             </div>

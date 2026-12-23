@@ -1,5 +1,5 @@
 /**
- * 数据平台语义库 / 数据连接 / 数据项（数据库与表）Agent 工具。
+ * 数据平台语义库 / 知识项 / 数据连接 / 数据库与表元数据 Agent 工具。
  *
  * 工具名与平台 OpenAPI action 同名，参数遵循接口文档（camelCase）。
  * 所有写操作都要求显式 id，列表、详情、引擎和元数据读取为并发安全。
@@ -15,6 +15,7 @@ import {
   normalizeConnectionList,
   normalizeDatabaseList,
   normalizeEngines,
+  normalizeKnowledgeItemsByRepo,
   normalizeRepo,
   normalizeRepoList,
   normalizeTableList,
@@ -122,7 +123,7 @@ export function dashboardSkillsTools(
       repoType: {
         type: 'string',
         enum: [...REPO_TYPES],
-        description: copy('库类型：all 全部有权限、user 自建、install 已安装、biz 共享到空间、org 共享到组织架构', 'Library type filter: all, user, install, biz, org'),
+        description: copy('库类型：all 全部有权限、user 自建、install 数据广场、biz 共享到空间、org 共享到组织架构', 'Library type filter: all, user, install (Data Plaza), biz, org'),
       },
       pageNo: { type: 'integer', description: copy('页码，从 1 开始，默认 1', 'Page number starting at 1') },
       pageSize: { type: 'integer', description: copy('每页条数，默认 100', 'Page size, default 100') },
@@ -793,6 +794,57 @@ export function dashboardSkillsTools(
     presentResult: presentResultMeta,
   });
 
+  const listKnowledgeItems = defineTool({
+    name: 'knowledge_item_list',
+    description: copy(
+      '查询指定语义库下的知识项列表（只读；使用平台 repo_list 返回的 items）。repoId 必填，可按 keyword 过滤。知识项以语义库为维度管理，不要按数据连接维度管理；开放文档没有提供知识项的创建/更新/删除 action。',
+      'List knowledge items under a semantic library (read-only; uses items returned by repo_list). Requires repoId and accepts an optional keyword. Knowledge items belong to semantic libraries, not data connections; the OpenAPI document exposes no item CRUD actions.',
+    ),
+    parameters: {
+      repoId: { type: 'string', required: true, description: copy('语义库 ID（repoId）', 'Semantic library repoId') },
+      keyword: { type: 'string', description: copy('按知识项名称、ID 或描述过滤的关键词', 'Optional keyword to filter item name, ID, or description') },
+    },
+    output: {
+      schema: OUTPUT_SCHEMA,
+      render: (_args, value) => [{ type: 'text' as const, text: value.text }],
+      presentationMeta: (_args, value) => value.payload,
+    },
+    isConcurrencySafe: () => true,
+    async execute(args, exec): Promise<ToolValue> {
+      const repoId = args.repoId.trim();
+      if (!repoId) throw new Error('knowledge_item_list: repoId 是必填参数');
+      const keyword = args.keyword?.trim().toLowerCase() ?? '';
+      const token = await readToken(config);
+      if (!token) return noToken(config);
+      try {
+        const result = await apiFor(token, exec.signal).knowledgeRepoList();
+        const byRepo = normalizeKnowledgeItemsByRepo(result);
+        const all = byRepo[repoId] ?? [];
+        const items = keyword
+          ? all.filter((item) => `${item.name} ${item.itemId} ${item.description}`.toLowerCase().includes(keyword))
+          : all;
+        const lines = items.map((item) => {
+          const id = item.itemId ? `（itemId=${item.itemId}）` : '';
+          const desc = item.description ? ` — ${short(item.description, 120)}` : '';
+          return `- ${item.name}${id}${desc}`;
+        });
+        const text = items.length === 0
+          ? `语义库（repoId=${repoId}）下没有知识项${keyword ? `匹配「${args.keyword?.trim()}」` : ''}。`
+          : `语义库（repoId=${repoId}）共有 ${items.length} 个知识项${keyword ? `（按「${args.keyword?.trim()}」过滤）` : ''}：\n${lines.join('\n')}`;
+        return resultOutput(
+          'knowledge_item_list',
+          `语义库 ${repoId} 返回 ${items.length} 个知识项`,
+          { repoId, items, total: items.length, keyword },
+          text,
+        );
+      } catch (error) {
+        return errorOutput(error, config, 'knowledge_item_list');
+      }
+    },
+    presentCall: (args) => ({ card: 'generic', title: copy('查看语义库知识项', 'List knowledge items'), kind: 'fetch', rawInput: args.repoId }),
+    presentResult: presentResultMeta,
+  });
+
   return [
     listRepos,
     repoDetail,
@@ -808,6 +860,7 @@ export function dashboardSkillsTools(
     verifyConnection,
     listDatabases,
     listTables,
+    listKnowledgeItems,
   ];
 }
 

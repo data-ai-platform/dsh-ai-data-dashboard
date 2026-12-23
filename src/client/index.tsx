@@ -1291,12 +1291,12 @@ function ArtifactsPanelIcon({ size }: { size: number; active?: boolean }) {
   );
 }
 
-type DashboardSection = 'repos' | 'connections' | 'items' | 'artifacts';
+type DashboardSection = 'repos' | 'connections' | 'knowledge' | 'artifacts';
 
 const DASHBOARD_TABS: { id: DashboardSection; labelKey: string }[] = [
   { id: 'repos', labelKey: 'tabRepos' },
   { id: 'connections', labelKey: 'tabConnections' },
-  { id: 'items', labelKey: 'tabItems' },
+  { id: 'knowledge', labelKey: 'tabKnowledge' },
   { id: 'artifacts', labelKey: 'tabArtifacts' },
 ];
 

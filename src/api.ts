@@ -60,6 +60,8 @@ export interface DomeryApi {
   /** 数据连接下数据库 / 表的只读元数据列表。 */
   dataDatabaseList(params: Record<string, unknown>): Promise<DomeryResult>;
   dataTableList(params: Record<string, unknown>): Promise<DomeryResult>;
+  /** 只读获取按语义库分组的 repo_list（每库附带 items 知识项）。 */
+  knowledgeRepoList(): Promise<DomeryResult>;
   /** 轻量只读调用，用于校验 token 是否仍有效。 */
   verifyToken(): Promise<DomeryResult>;
 }
@@ -301,6 +303,7 @@ export function makeDomeryApi(
         ? { connectionId: numericConnectionId(params.connectionId) }
         : {}),
     }),
+    knowledgeRepoList: () => request('repo_list', {}),
     // 用只读列表接口确认 token 仍可用；新开放接口使用 semantic_repo_list。
     verifyToken: () => request('semantic_repo_list', { pageNo: 1, pageSize: 1 }),
   };

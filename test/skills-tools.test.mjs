@@ -43,7 +43,7 @@ function metaOf(tool, args, value) {
   return tool.output.presentationMeta(args, value);
 }
 
-test('工具清单：14 个语义库 / 数据连接 / 数据项工具，且都声明输出契约与卡片', () => {
+test('工具清单：15 个语义库 / 知识项 / 数据连接与元数据工具，且都声明输出契约与卡片', () => {
   assert.deepEqual(Object.keys(tools).sort(), [
     'data_connection_create',
     'data_connection_delete',
@@ -54,6 +54,7 @@ test('工具清单：14 个语义库 / 数据连接 / 数据项工具，且都�
     'data_connection_verify',
     'data_database_list',
     'data_table_list',
+    'knowledge_item_list',
     'semantic_repo_create',
     'semantic_repo_delete',
     'semantic_repo_detail',
@@ -326,5 +327,42 @@ test('data_database_list / data_table_list：只读结构化返回与 parentPath
   await assert.rejects(
     tools.data_table_list.execute({ connectionId: '' }, exec()),
     /connectionId 是必填参数/,
+  );
+});
+
+test('knowledge_item_list：按 repoId 返回语义库的知识项，支持关键字过滤', async () => {
+  await writeFile(tokenFile, 'domery_sk_test');
+  requestLog = [];
+  responseData = {
+    user: [{
+      repo_id: 'r-1',
+      name: '销售语义库',
+      items: [
+        { item_id: 'i-1', name: '订单表', description: '订单明细' },
+        { item_id: 'i-2', name: '客户表', description: '客户信息' },
+      ],
+    }],
+    market: [{ repo_id: 'market-1', name: '美股', items: [{ item_id: 'i-m', name: 'EOD 行情' }] }],
+  };
+  let value = await tools.knowledge_item_list.execute({ repoId: 'r-1' }, exec());
+  assert.deepEqual(requestLog[0], { action: 'repo_list', params: {} });
+  assert.match(value.text, /订单表/);
+  assert.match(value.text, /客户表/);
+  assert.doesNotMatch(value.text, /EOD 行情/);
+  let meta = metaOf(tools.knowledge_item_list, {}, value);
+  assert.equal(meta.data.repoId, 'r-1');
+  assert.equal(meta.data.items.length, 2);
+
+  value = await tools.knowledge_item_list.execute({ repoId: 'r-1', keyword: '订单' }, exec());
+  meta = metaOf(tools.knowledge_item_list, {}, value);
+  assert.equal(meta.data.items.length, 1);
+  assert.equal(meta.data.items[0].name, '订单表');
+
+  value = await tools.knowledge_item_list.execute({ repoId: 'missing' }, exec());
+  assert.match(value.text, /没有知识项/);
+
+  await assert.rejects(
+    tools.knowledge_item_list.execute({ repoId: '' }, exec()),
+    /repoId 是必填参数/,
   );
 });

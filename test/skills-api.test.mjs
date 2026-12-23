@@ -275,6 +275,20 @@ test('数据项只读列表：数据库与表，parentPath 以字符串数组传
   assert.equal(response.status, 400);
 });
 
+test('知识项接口：复用只读 repo_list 返回按语义库分组的 items', async () => {
+  await withToken();
+  requestLog = [];
+  responseData = {
+    user: [{ repo_id: 'r-1', name: '销售库', items: [{ item_id: 'i-1', name: '订单表' }] }],
+    market: [],
+  };
+  const response = await handle(request('/knowledge-items'));
+  assert.equal(response.status, 200);
+  assert.deepEqual(requestLog[0], { action: 'repo_list', params: {} });
+  const body = await json(response);
+  assert.equal(body.data.user[0].items[0].item_id, 'i-1');
+});
+
 test('错误映射、跨站拒绝与路由方法限制', async () => {
   await withToken();
   requestLog = [];
