@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client';
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client';
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client';
@@ -1420,18 +1420,30 @@ const KNOWLEDGE_BASE_STORAGE_PREFIX = 'ai-dashboard.knowledge-base.v1.';
 /** 聊天输入框工具行里的「知识库」选择器：选中的库用于问数和生成动态 HTML 看板。 */
 function KnowledgeBaseSelect({ t, sessionId }: { t: Translate; sessionId?: string }) {
   const sid = sessionId?.trim() || 'default';
+  const storageKey = `${KNOWLEDGE_BASE_STORAGE_PREFIX}${sid}`;
   const [repos, setRepos] = useState<SemanticRepo[]>([]);
-  const [selected, setSelected] = useState('');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  const [open, setOpen] = useState(false);
+  const wrapperRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onFocus = () => setReloadKey((value) => value + 1);
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
   }, []);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (event: MouseEvent) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [open]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -1448,28 +1460,41 @@ function KnowledgeBaseSelect({ t, sessionId }: { t: Translate; sessionId?: strin
         if (!reposResponse.ok) throw new Error(`HTTP ${reposResponse.status}`);
         const reposPayload = await reposResponse.json().catch(() => null) as { data?: unknown } | null;
         const list = normalizeRepoList(reposPayload?.data ?? {}).items;
-        let bound = '';
+        let stored: string[] = [];
         if (bindingResponse.ok) {
-          const bindingPayload = await bindingResponse.json().catch(() => null) as { repoId?: unknown } | null;
-          if (typeof bindingPayload?.repoId === 'string') bound = bindingPayload.repoId.trim();
-        }
-        if (!bound) {
-          try {
-            bound = localStorage.getItem(`${KNOWLEDGE_BASE_STORAGE_PREFIX}${sid}`) ?? '';
-          } catch {
-            bound = '';
+          const bindingPayload = await bindingResponse.json().catch(() => null) as {
+            repoIds?: unknown;
+            repoId?: unknown;
+          } | null;
+          if (Array.isArray(bindingPayload?.repoIds)) {
+            stored = bindingPayload.repoIds.filter((id): id is string => typeof id === 'string' && id.trim() !== '');
+          } else if (typeof bindingPayload?.repoId === 'string' && bindingPayload.repoId.trim()) {
+            stored = [bindingPayload.repoId.trim()];
           }
-          if (bound && list.some((repo) => repo.repoId === bound)) {
+        }
+        if (stored.length === 0) {
+          try {
+            const raw = localStorage.getItem(storageKey);
+            const parsed = raw ? JSON.parse(raw) as unknown : null;
+            if (Array.isArray(parsed)) {
+              stored = parsed.filter((id): id is string => typeof id === 'string' && id.trim() !== '');
+            }
+          } catch {
+            stored = [];
+          }
+          const valid = stored.filter((id) => list.some((repo) => repo.repoId === id));
+          if (valid.length > 0) {
             void fetch('/api/ai-dashboard/knowledge-base', {
               method: 'POST',
               headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ sessionId: sid, repoId: bound }),
+              body: JSON.stringify({ sessionId: sid, repoIds: valid }),
             }).catch(() => undefined);
           }
         }
         if (controller.signal.aborted) return;
+        const valid = stored.filter((id) => list.some((repo) => repo.repoId === id));
         setRepos(list);
-        setSelected(list.some((repo) => repo.repoId === bound) ? bound : '');
+        setSelectedIds(valid);
         setStatus('ready');
         setError('');
       } catch (reason) {
@@ -1482,95 +1507,196 @@ function KnowledgeBaseSelect({ t, sessionId }: { t: Translate; sessionId?: strin
     setError('');
     void load();
     return () => controller.abort();
-  }, [sid, reloadKey]);
+  }, [sid, reloadKey, storageKey]);
 
-  async function change(next: string) {
-    if (next === selected || saving) return;
-    const previous = selected;
-    setSelected(next);
+  async function save(next: string[]) {
+    const previous = selectedIds;
+    setSelectedIds(next);
     setSaving(true);
     setError('');
     try {
       try {
-        localStorage.setItem(`${KNOWLEDGE_BASE_STORAGE_PREFIX}${sid}`, next);
+        localStorage.setItem(storageKey, JSON.stringify(next));
       } catch {
         // 本地存储失败不影响 Host 上报。
       }
       const response = await fetch('/api/ai-dashboard/knowledge-base', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ sessionId: sid, repoId: next }),
+        body: JSON.stringify({ sessionId: sid, repoIds: next }),
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
     } catch (reason) {
-      setSelected(previous);
+      setSelectedIds(previous);
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(previous));
+      } catch {
+        // 忽略回滚写入失败。
+      }
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
       setSaving(false);
     }
   }
 
+  function toggle(repoId: string) {
+    if (saving) return;
+    const next = selectedIds.includes(repoId)
+      ? selectedIds.filter((id) => id !== repoId)
+      : [...selectedIds, repoId];
+    void save(next);
+  }
+
+  const selectedNames = repos
+    .filter((repo) => selectedIds.includes(repo.repoId))
+    .map((repo) => repo.name);
+  const summary = status === 'loading'
+    ? t('kbLoading')
+    : status === 'error'
+      ? t('kbLoadError')
+      : selectedNames.length === 0
+        ? t('kbNone')
+        : selectedNames.length === 1
+          ? selectedNames[0]
+          : t('kbSelectedCount', { count: selectedNames.length });
+
   return (
-    <label
-      title={status === 'error' ? t('kbLoadError') : t('kbSelectHint')}
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 4,
-        height: 24,
-        padding: '0 4px 0 8px',
-        borderRadius: 999,
-        border: '0.5px solid var(--dsw-alias-border-l2)',
-        background: 'var(--dsw-alias-bg-layer-2)',
-        color: 'var(--dsw-alias-label-secondary, #5c6572)',
-        fontSize: 12,
-        lineHeight: '20px',
-        whiteSpace: 'nowrap',
-        flex: 'none',
-      }}
-    >
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path
-          d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Z"
-          stroke="currentColor"
-          strokeWidth="1.7"
-          strokeLinejoin="round"
-        />
-        <path d="M4 17.5A2.5 2.5 0 0 1 6.5 15H20" stroke="currentColor" strokeWidth="1.7" />
-      </svg>
-      <span>{t('kbLabel')}</span>
-      <select
-        aria-label={t('kbLabel')}
-        title={t('kbSelectHint')}
-        value={selected}
+    <div ref={wrapperRef} style={{ position: 'relative', flex: 'none' }}>
+      <button
+        type="button"
+        title={status === 'error' ? (error || t('kbLoadError')) : t('kbSelectHint')}
+        aria-haspopup="listbox"
+        aria-expanded={open}
         disabled={status !== 'ready' || saving}
-        onChange={(event) => { void change(event.target.value); }}
+        onClick={() => setOpen((value) => !value)}
         style={{
-          border: 'none',
-          outline: 'none',
-          background: 'transparent',
-          color: 'var(--dsw-alias-label-primary, #1f2329)',
-          fontFamily: 'inherit',
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 4,
+          height: 24,
+          padding: '0 8px',
+          borderRadius: 999,
+          border: '0.5px solid var(--dsw-alias-border-l2)',
+          background: 'var(--dsw-alias-bg-layer-2)',
+          color: 'var(--dsw-alias-label-secondary, #5c6572)',
           fontSize: 12,
           lineHeight: '20px',
-          cursor: 'pointer',
-          maxWidth: 200,
+          whiteSpace: 'nowrap',
+          cursor: status === 'ready' && !saving ? 'pointer' : 'default',
+          fontFamily: 'inherit',
         }}
       >
-        {status === 'loading' && <option value="">{t('kbLoading')}</option>}
-        {status === 'error' && <option value="">{t('kbLoadError')}</option>}
-        {status === 'ready' && (
-          <>
-            <option value="">{t('kbNone')}</option>
-            {repos.map((repo) => (
-              <option key={repo.repoId} value={repo.repoId}>
-                {repo.name}{repo.repoType === 'install' ? `（${t('repoTypeInstall')}）` : ''}
-              </option>
-            ))}
-          </>
-        )}
-      </select>
-    </label>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Z"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinejoin="round"
+          />
+          <path d="M4 17.5A2.5 2.5 0 0 1 6.5 15H20" stroke="currentColor" strokeWidth="1.7" />
+        </svg>
+        <span>{t('kbLabel')}</span>
+        <span style={{
+          color: 'var(--dsw-alias-label-primary, #1f2329)',
+          maxWidth: 180,
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+        }}>{summary}</span>
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="m6 9 6 6 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {open && status === 'ready' && (
+        <div
+          role="listbox"
+          aria-multiselectable="true"
+          aria-label={t('kbSelectHint')}
+          style={{
+            position: 'absolute',
+            left: 0,
+            bottom: 'calc(100% + 6px)',
+            zIndex: 30,
+            minWidth: 260,
+            maxWidth: 340,
+            maxHeight: 300,
+            overflowY: 'auto',
+            padding: '6px 0',
+            border: '1px solid var(--dsw-alias-border-l2)',
+            borderRadius: 10,
+            background: 'var(--dsw-alias-bg-layer-1)',
+            boxShadow: '0 10px 30px rgba(0, 0, 0, 0.18)',
+          }}
+        >
+          <div style={{
+            padding: '4px 12px 6px',
+            fontSize: 11.5,
+            color: 'var(--dsw-alias-label-secondary, #6b7280)',
+          }}>
+            {t('kbMultiHint')}
+          </div>
+          {repos.length === 0 && (
+            <div style={{ padding: '8px 12px', fontSize: 12, color: 'var(--dsw-alias-label-secondary, #6b7280)' }}>
+              {t('kbNoLibrary')}
+            </div>
+          )}
+          {repos.map((repo) => {
+            const checked = selectedIds.includes(repo.repoId);
+            return (
+              <label
+                key={repo.repoId}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '6px 12px',
+                  cursor: 'pointer',
+                  fontSize: 12.5,
+                  color: 'var(--dsw-alias-label-primary, #1f2329)',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() => toggle(repo.repoId)}
+                />
+                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {repo.name}
+                </span>
+                {repo.repoType === 'install' && (
+                  <span style={{
+                    marginLeft: 'auto',
+                    fontSize: 10.5,
+                    color: 'var(--dsw-alias-label-secondary, #6b7280)',
+                    flex: 'none',
+                  }}>{t('repoTypeInstall')}</span>
+                )}
+              </label>
+            );
+          })}
+          {selectedIds.length > 0 && (
+            <div style={{
+              borderTop: '1px solid var(--dsw-alias-border-l1)',
+              marginTop: 4,
+              padding: '6px 12px 2px',
+            }}>
+              <button
+                type="button"
+                onClick={() => { void save([]); }}
+                style={{
+                  border: 'none',
+                  background: 'transparent',
+                  color: 'var(--dsw-alias-label-secondary, #6b7280)',
+                  cursor: 'pointer',
+                  fontSize: 12,
+                  padding: 0,
+                  fontFamily: 'inherit',
+                }}
+              >{t('kbClearSelection')}</button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 

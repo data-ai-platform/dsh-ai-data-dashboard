@@ -340,16 +340,19 @@ test('知识库路由：按 sessionId 保存和读取当前会话选择的知识
     body: JSON.stringify(body),
   }));
 
-  assert.deepEqual(await (await get('s-1')).json(), { repoId: '' });
-  let response = await post({ sessionId: 's-1', repoId: 'repo-1' });
+  assert.deepEqual(await (await get('s-1')).json(), { repoIds: [], repoId: '' });
+  let response = await post({ sessionId: 's-1', repoIds: ['repo-1', 'repo-2'] });
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { repoId: 'repo-1' });
-  assert.deepEqual(await (await get('s-1')).json(), { repoId: 'repo-1' });
-  assert.deepEqual(await (await get('s-2')).json(), { repoId: '' });
+  assert.deepEqual(await response.json(), { repoIds: ['repo-1', 'repo-2'], repoId: 'repo-1' });
+  assert.deepEqual(await (await get('s-1')).json(), { repoIds: ['repo-1', 'repo-2'], repoId: 'repo-1' });
+  assert.deepEqual(await (await get('s-2')).json(), { repoIds: [], repoId: '' });
 
-  response = await post({ sessionId: 's-1', repoId: '' });
-  assert.deepEqual(await response.json(), { repoId: '' });
-  assert.deepEqual(await (await get('s-1')).json(), { repoId: '' });
+  response = await post({ sessionId: 's-1', repoIds: [] });
+  assert.deepEqual(await response.json(), { repoIds: [], repoId: '' });
+  assert.deepEqual(await (await get('s-1')).json(), { repoIds: [], repoId: '' });
+
+  response = await post({ sessionId: 's-2', repoId: 'repo-legacy' });
+  assert.deepEqual(await response.json(), { repoIds: ['repo-legacy'], repoId: 'repo-legacy' });
 
   response = await post({ repoId: 'repo-1' });
   assert.equal(response.status, 400);

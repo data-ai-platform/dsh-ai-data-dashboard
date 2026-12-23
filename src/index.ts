@@ -20,7 +20,7 @@ export const inject = ['tools', 'skills', 'systemPrompt'];
 
 
 const PROMPT = `## AI 数据看板
-本插件提供两部分能力：数据平台语义库 / 知识项 / 数据连接管理，以及把数据报告 / 分析结论生成动态 HTML 看板。不负责查数据、做分析，也不生成 PPT、插画报告或提供会话文件下载。
+本插件提供两部分能力：数据平台语义库 / 知识项 / 数据连接管理，以及基于所选知识库或分析结论生成动态 HTML 看板（问题分析由数据平台完成）。不负责本地查数、生成 PPT、插画报告或提供会话文件下载。
 
 ### 语义库、知识项与数据连接
 用户要查看、创建、修改或删除语义库时，使用 semantic_repo_list / semantic_repo_detail / semantic_repo_create / semantic_repo_update / semantic_repo_delete。列表可用 repoType 与分页；更新至少传 name 或 desc 之一；删除前先确认 repoId 并向用户确认，删除是软删且可能因已发布/已分享被拒绝。
@@ -31,9 +31,11 @@ const PROMPT = `## AI 数据看板
 执行写操作前确认目标 ID，完成后返回关键结果与 ID；鉴权失败按下方登录流程处理。
 
 ### 动态 HTML 看板
-当用户要求把数据报告 / 分析结论生成动态 HTML 看板、HTML 页面或网页时：调用 html_dashboard_generate，传入 conclusion（结论正文，保留原意、关键数字与口径，不要自行改写或编造结论中的数据；如有原分析会话可同时传入 conversation_id）；然后调用 html_dashboard_poll（传入返回的 conversation_id 和 message_id）等待完成，返回 pending 或 timeout 时继续调用；完成后调用 html_dashboard_fetch_artifact，传入 conversation_id、artifact_type="html" 和 html_dashboard_poll 返回的结论，定位动态看板产物并取得数据平台查看链接；最后把用户引导到数据平台查看/编辑产物（产物卡片上的「预览」也可以在 DSH 侧边栏打开）。不要在插件里下载文件，不要调用 present，也不要提供 fileUrl 或下载链接。动态 HTML 看板生成可能需要几分钟。
-如果用户只给了问题而没有给出结论文本，不要自行查数或编造结论；请用户提供数据报告结论，或先使用可用的数据分析工具得出结论文本，再调用 html_dashboard_generate。按 data-report-html 技能执行。
-聊天框下方的「知识库」选择器会按当前会话保存选中的语义库；html_dashboard_generate 会自动把它作为 repo_info 传给数据平台，并把 tool_info 固定为 html-dashboard 动态看板，无需在 conclusion 里重复知识库。也可以显式传 repo_id 覆盖当前选择。
+当用户要求把数据报告 / 分析结论生成动态 HTML 看板、HTML 页面或网页时：
+- 如果用户提供了结论正文：调用 html_dashboard_generate，传入 conclusion（保留原意、关键数字与口径，不要自行改写或编造结论中的数据；如有原分析会话可同时传入 conversation_id）。
+- 如果用户只给了问题或分析需求、没有结论文本：不要要求用户先提供结论，也不要在本地编造数据结论。先看聊天框下方是否已选知识库；未选时调用 semantic_repo_list 获取语义库列表（repoType=all，覆盖我的与数据广场），结合用户问题推荐 1 到 N 个相关语义库并说明选择理由，等待用户确认或按用户指定后，调用 html_dashboard_generate 传入 question 和 repo_ids，由数据平台基于所选知识库分析并生成动态 HTML 看板。按 data-report-html 技能执行。
+发起后调用 html_dashboard_poll（传入返回的 conversation_id 和 message_id）等待完成，返回 pending 或 timeout 时继续调用；完成后调用 html_dashboard_fetch_artifact，传入 conversation_id、artifact_type="html" 和 html_dashboard_poll 返回的结论，定位动态看板产物并取得数据平台查看链接；最后把用户引导到数据平台查看/编辑产物（产物卡片上的「预览」也可以在 DSH 侧边栏打开）。不要在插件里下载文件，不要调用 present，也不要提供 fileUrl 或下载链接。动态 HTML 看板生成可能需要几分钟。
+聊天框下方的「知识库」选择器支持多选并按当前会话保存；html_dashboard_generate 在未显式传 repo_ids / repo_id 时，会自动把选中的全部语义库作为 repo_info 传给数据平台，并把 tool_info 固定为 html-dashboard 动态看板，无需在 conclusion 里重复知识库。
 聊天输入框里的「报告样式」选择器由插件自动把选中的样式（如 科技蓝风、学术报告风 等）拼进 html_dashboard_generate 的请求，无需在 conclusion 里重复样式，也不要改写用户选定的样式。
 没有登录或鉴权失败时，调用 html_dashboard_oauth_login 发起 OAuth2 授权，授权按钮由卡片展示，不要向用户展开回调地址或链接参数，并在本轮结束；用户完成授权后调用 html_dashboard_oauth_login_wait 检查结果。用户直接给出 token 时调用 html_dashboard_set_token 保存。`;
 
@@ -110,22 +112,24 @@ export function apply(ctx: Context, config: DomeryConfig): void {
   let activeLocale: ToolLocale = 'zh';
   // 聊天框风格选择器上报的当前报告样式；空串表示默认风格。
   let activeStyle = '';
-  // 按 Session 保存聊天框下方选择的知识库；defaultKnowledgeRepoId 兼容未带 Session 的工具执行。
-  const knowledgeRepoBindings = new Map<string, string>();
-  let defaultKnowledgeRepoId = '';
+  // 按 Session 保存聊天框下方选择的知识库列表；defaultKnowledgeRepoIds 兼容未带 Session 的工具执行。
+  const knowledgeRepoBindings = new Map<string, string[]>();
+  let defaultKnowledgeRepoIds: string[] = [];
+  const repoIdsForExec = (exec: unknown): string[] => {
+    const sessionId = sessionIdFromExec(exec);
+    if (sessionId && knowledgeRepoBindings.has(sessionId)) {
+      return knowledgeRepoBindings.get(sessionId) ?? [];
+    }
+    return defaultKnowledgeRepoIds;
+  };
   let toolDisposers: (() => void)[] = [];
   const registerTools = (): void => {
     for (const dispose of toolDisposers) dispose();
     toolDisposers = domeryTools(config, oauth, {
       getLocale: () => activeLocale,
       getStyle: () => activeStyle,
-      getRepoId: (exec) => {
-        const sessionId = sessionIdFromExec(exec);
-        if (sessionId && knowledgeRepoBindings.has(sessionId)) {
-          return knowledgeRepoBindings.get(sessionId) ?? '';
-        }
-        return defaultKnowledgeRepoId;
-      },
+      getRepoIds: repoIdsForExec,
+      getRepoId: (exec) => repoIdsForExec(exec)[0] ?? '',
     })
       .concat(dashboardSkillsTools(config, { getLocale: () => activeLocale }))
       .map((tool) => ctx.tools.register(tool));
@@ -273,28 +277,49 @@ export function apply(ctx: Context, config: DomeryConfig): void {
             const url = new URL(request.url);
             if (request.method === 'GET') {
               const sessionId = (url.searchParams.get('sessionId') ?? '').trim();
+              const repoIds = sessionId
+                ? (knowledgeRepoBindings.get(sessionId) ?? [])
+                : defaultKnowledgeRepoIds;
               return new Response(JSON.stringify({
-                repoId: sessionId ? (knowledgeRepoBindings.get(sessionId) ?? '') : defaultKnowledgeRepoId,
+                repoIds,
+                repoId: repoIds[0] ?? '',
               }), { status: 200, headers: jsonHeaders });
             }
-            const body = await request.json().catch(() => null) as { sessionId?: unknown; repoId?: unknown } | null;
+            const body = await request.json().catch(() => null) as {
+              sessionId?: unknown;
+              repoIds?: unknown;
+              repoId?: unknown;
+            } | null;
             const sessionId = typeof body?.sessionId === 'string' ? body.sessionId.trim() : '';
-            const repoId = typeof body?.repoId === 'string' ? body.repoId.trim() : '';
+            const rawRepoIds = Array.isArray(body?.repoIds)
+              ? body.repoIds
+              : typeof body?.repoId === 'string' && body.repoId.trim()
+                ? [body.repoId]
+                : [];
+            const repoIds = [...new Set(rawRepoIds
+              .filter((id): id is string => typeof id === 'string')
+              .map((id) => id.trim())
+              .filter(Boolean))];
             if (!sessionId) {
               return new Response(JSON.stringify({ error: 'invalid_request', message: '缺少 sessionId' }), {
                 status: 400,
                 headers: jsonHeaders,
               });
             }
-            if (repoId) {
-              knowledgeRepoBindings.set(sessionId, repoId);
-              defaultKnowledgeRepoId = repoId;
+            if (repoIds.length > 0) {
+              knowledgeRepoBindings.set(sessionId, repoIds);
+              defaultKnowledgeRepoIds = repoIds;
             } else {
-              const previous = knowledgeRepoBindings.get(sessionId) ?? '';
+              const previous = knowledgeRepoBindings.get(sessionId) ?? [];
               knowledgeRepoBindings.delete(sessionId);
-              if (defaultKnowledgeRepoId === previous) defaultKnowledgeRepoId = '';
+              if (previous.join('\u0000') === defaultKnowledgeRepoIds.join('\u0000')) {
+                defaultKnowledgeRepoIds = [];
+              }
             }
-            return new Response(JSON.stringify({ repoId }), { status: 200, headers: jsonHeaders });
+            return new Response(JSON.stringify({
+              repoIds,
+              repoId: repoIds[0] ?? '',
+            }), { status: 200, headers: jsonHeaders });
           },
         });
         return () => { void dispose(); };

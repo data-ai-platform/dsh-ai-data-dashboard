@@ -48,6 +48,8 @@ export interface DomeryToolOptions {
   getStyle?: () => string;
   /** 聊天框知识库选择器当前选中的语义库 repoId；空串表示不使用知识库。 */
   getRepoId?: (exec: unknown) => string;
+  /** 聊天框知识库选择器当前选中的全部语义库 repoId（支持多选）。 */
+  getRepoIds?: (exec: unknown) => string[];
 }
 
 function asPayload(meta: DomeryMeta): JsonValue {
@@ -283,6 +285,10 @@ export function domeryTools(
     '请使用这个结论生成html，并将产物的详细路径写到结论中',
     'Please generate an HTML page from this conclusion and write the artifact path into the conclusion.',
   ];
+  const questionInstruction = {
+    zh: '请使用所选知识库分析并生成动态HTML看板，并将产物的详细路径写到结论中',
+    en: 'Please analyze the question using the selected knowledge bases, generate a dynamic HTML dashboard, and write the artifact path into the conclusion.',
+  } as const;
 
   /** 聊天框选了报告风格时，把它拼到发给数据平台的指令里。 */
   const styleInstruction = (style: string, locale: ToolLocale): string => {
@@ -295,27 +301,39 @@ export function domeryTools(
   const makeHtml = defineTool({
     name: 'html_dashboard_generate',
     description: buildLocale === 'en'
-      ? `Start dynamic HTML dashboard generation on the data platform from a data report conclusion: appends "${instruction.en}" to the conclusion and calls new with tool_info html-dashboard. Pass conclusion; optionally pass conversation_id to append to an existing analysis conversation. The knowledge base selected under the composer (or repo_id) is sent as repo_info automatically. Returns conversation_id and message_id; then call html_dashboard_poll, and finally html_dashboard_fetch_artifact (artifact_type="html") to locate the artifact and get its link. Never download the file.`
-      : `根据数据报告 / 分析结论在数据平台发起动态 HTML 看板生成：会在结论末尾追加「${instruction.zh}」并调用 new，同时传 tool_info（html-dashboard）。传 conclusion；可选传原分析会话 conversation_id（在原会话中继续）。聊天框下方选中的知识库会自动作为 repo_info 传入，也可显式传 repo_id。返回 conversation_id 和 message_id；接着用 html_dashboard_poll 等待完成，再用 html_dashboard_fetch_artifact（artifact_type="html"）定位产物并给出数据平台查看链接，不下载文件。`,
+      ? `Start dynamic HTML dashboard generation on the data platform from either a data report conclusion or a user question plus selected knowledge bases. For a conclusion, appends "${instruction.en}" and calls new with tool_info html-dashboard. For a question only (no conclusion), appends "${questionInstruction.en}" and sends the selected knowledge bases as repo_info so the platform analyzes the question and generates the dashboard. Pass conclusion or question (at least one); optionally pass repo_ids or repo_id to select knowledge bases, otherwise the knowledge bases selected under the composer are used. Optionally pass conversation_id to continue an existing analysis conversation. Returns conversation_id and message_id; then call html_dashboard_poll and html_dashboard_fetch_artifact (artifact_type="html") to locate the artifact and get its link. Never download the file.`
+      : `根据数据报告结论或用户问题（配合所选知识库）在数据平台发起动态 HTML 看板生成。传 conclusion 时在结论末尾追加「${instruction.zh}」；只传 question 时追加「${questionInstruction.zh}」，并把所选知识库作为 repo_info 发给平台，由平台基于知识库分析并生成看板。至少传 conclusion 或 question 之一；可用 repo_ids（或 repo_id）显式指定知识库，未传时自动使用聊天框下方选择的知识库；可选传 conversation_id 在原会话中继续。调用 new 时同时传 tool_info（html-dashboard）。返回 conversation_id 和 message_id；接着用 html_dashboard_poll 等待完成，再用 html_dashboard_fetch_artifact（artifact_type="html"）定位产物并给出数据平台查看链接，不下载文件。`,
     parameters: {
       conclusion: {
         type: 'string',
-        required: true,
         description: buildLocale === 'en'
-          ? 'Data report conclusion text (Markdown or plain text)'
-          : '数据报告结论正文（Markdown 或纯文本）',
+          ? 'Data report conclusion text (Markdown or plain text); provide conclusion or question'
+          : '数据报告结论正文（Markdown 或纯文本）；与 question 至少传一个',
+      },
+      question: {
+        type: 'string',
+        description: buildLocale === 'en'
+          ? 'User question or analysis request when no conclusion exists; the platform analyzes it with the selected knowledge bases and generates the dashboard'
+          : '用户的问题或分析需求；没有现成结论时使用，平台会基于所选知识库分析并生成看板',
       },
       conversation_id: {
         type: 'string',
         description: buildLocale === 'en'
-          ? 'Optional source conversation_id; the HTML request is appended to that conversation'
+          ? 'Optional source conversation_id; the dashboard request is appended to that conversation'
           : '可选，原分析会话的 conversation_id；传入后在原会话中继续',
       },
       repo_id: {
         type: 'string',
         description: buildLocale === 'en'
-          ? 'Optional semantic library repoId; when omitted, the knowledge base selected under the composer is used'
-          : '可选，语义库 repoId；不传时使用聊天框下方选择的知识库',
+          ? 'Optional single semantic library repoId; overrides the knowledge bases selected under the composer'
+          : '可选，单个语义库 repoId；显式指定时覆盖聊天框下方的选择',
+      },
+      repo_ids: {
+        type: 'array',
+        items: { type: 'string' },
+        description: buildLocale === 'en'
+          ? 'Optional semantic library repoId list; overrides the knowledge bases selected under the composer'
+          : '可选，语义库 repoId 列表（可多选）；显式指定时覆盖聊天框下方的选择',
       },
     } as const,
     output: {
@@ -325,27 +343,45 @@ export function domeryTools(
     },
     async execute(args, exec): Promise<ToolValue> {
       const locale = currentLocale();
-      const conclusion = args.conclusion.trim();
-      if (!conclusion) {
-        throw new Error(`html_dashboard_generate: ${locale === 'en' ? 'conclusion is required' : 'conclusion 是必填参数'}`);
+      const conclusion = args.conclusion?.trim() ?? '';
+      const question = args.question?.trim() ?? '';
+      if (!conclusion && !question) {
+        throw new Error(`html_dashboard_generate: ${locale === 'en' ? 'conclusion or question is required' : 'conclusion 与 question 至少传一个'}`);
       }
       const sourceConversationId = args.conversation_id?.trim() ?? '';
-      const selectedRepoId = args.repo_id?.trim() ||
-        (options.getRepoId?.(exec) ?? '').trim();
+      const explicitRepoIds = (args.repo_ids ?? [])
+        .map((id) => id.trim())
+        .filter(Boolean);
+      const singleRepoId = args.repo_id?.trim() ?? '';
+      const optionRepoIds = options.getRepoIds?.(exec)
+        ?? (options.getRepoId ? [options.getRepoId(exec)] : []);
+      const repoIds = [...new Set(
+        explicitRepoIds.length > 0
+          ? explicitRepoIds
+          : singleRepoId
+            ? [singleRepoId]
+            : optionRepoIds.map((id) => id.trim()).filter(Boolean),
+      )];
       const token = await readToken(config);
       if (!token) return noToken(config);
 
-      let baseConclusion = conclusion;
-      for (const legacy of legacyInstructions) {
-        if (baseConclusion.includes(legacy)) {
-          baseConclusion = baseConclusion.replace(legacy, instruction[locale]);
+      const useConclusion = conclusion !== '';
+      const baseInstruction = useConclusion ? instruction : questionInstruction;
+      let baseText = useConclusion ? conclusion : question;
+      if (useConclusion) {
+        for (const legacy of legacyInstructions) {
+          if (baseText.includes(legacy)) {
+            baseText = baseText.replace(legacy, baseInstruction[locale]);
+          }
         }
       }
-      const alreadyInstructed = baseConclusion.includes(instruction.zh)
-        || baseConclusion.includes(instruction.en);
+      const alreadyInstructed = baseText.includes(instruction.zh)
+        || baseText.includes(instruction.en)
+        || baseText.includes(questionInstruction.zh)
+        || baseText.includes(questionInstruction.en);
       const style = currentStyle();
-      const parts = [baseConclusion];
-      if (!alreadyInstructed) parts.push(instruction[locale]);
+      const parts = [baseText];
+      if (!alreadyInstructed) parts.push(baseInstruction[locale]);
       if (style) parts.push(styleInstruction(style, locale));
       const content = parts.join('\n\n');
       const toolInfo = {
@@ -353,8 +389,8 @@ export function domeryTools(
         html_style_name: reportStylePlatformName(style),
         tool_code: 3,
       };
-      const repoInfo = selectedRepoId
-        ? [{ type: 'table_repo' as const, values: [selectedRepoId] }]
+      const repoInfo = repoIds.length > 0
+        ? [{ type: 'table_repo' as const, values: repoIds }]
         : undefined;
       try {
         const result = await apiFor(token, exec.signal).newConversation({
@@ -380,8 +416,10 @@ export function domeryTools(
             ? ` Report style: ${reportStyleLabel(style, 'en')}.`
             : `报告样式：${reportStyleLabel(style, 'zh')}。`)
           : '';
-        const repoNote = selectedRepoId
-          ? (locale === 'en' ? ` Knowledge base: ${selectedRepoId}.` : `知识库：${selectedRepoId}。`)
+        const repoNote = repoIds.length > 0
+          ? (locale === 'en'
+            ? ` Knowledge bases: ${repoIds.join(', ')}.`
+            : `知识库：${repoIds.join('、')}。`)
           : '';
         const text = (locale === 'en'
           ? `Dynamic HTML dashboard generation started: conversation_id=${conversationId}${messageId ? `, message_id=${messageId}` : ''}. `

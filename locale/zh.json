@@ -258,11 +258,15 @@
     "connExplorerCreate": "一键创建知识项（{count}）",
     "connExplorerNeedTables": "请至少选择一张表",
     "kbLabel": "知识库",
-    "kbNone": "不使用知识库",
+    "kbNone": "未选择知识库",
     "kbLoading": "知识库加载中…",
     "kbLoadError": "知识库加载失败",
     "kbSelectHint": "选择问数和生成动态 HTML 看板使用的知识库",
     "semanticPanelLabel": "数据语义库",
-    "dynamicPanelLabel": "动态看板"
+    "dynamicPanelLabel": "动态看板",
+    "kbSelectedCount": "已选 {count} 个知识库",
+    "kbMultiHint": "可多选用于问数和动态看板生成的知识库",
+    "kbClearSelection": "清空选择",
+    "kbNoLibrary": "暂无语义库"
   }
 }

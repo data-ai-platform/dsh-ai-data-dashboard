@@ -263,6 +263,10 @@
     "kbLoadError": "Failed to load knowledge bases",
     "kbSelectHint": "Choose the knowledge base for data questions and dynamic HTML dashboards",
     "semanticPanelLabel": "Data Semantics",
-    "dynamicPanelLabel": "Dynamic Dashboards"
+    "dynamicPanelLabel": "Dynamic Dashboards",
+    "kbSelectedCount": "{count} knowledge bases selected",
+    "kbMultiHint": "Select knowledge bases for questions and dynamic dashboards",
+    "kbClearSelection": "Clear selection",
+    "kbNoLibrary": "No semantic libraries"
   }
 }

@@ -173,9 +173,14 @@ test('聊天框报告风格选择器：注册到 conversation.input.left，含 7
   assert.match(source, /id: 'ai-dashboard-knowledge-base'/);
   assert.match(source, /function KnowledgeBaseSelect/);
   assert.match(source, /\/api\/ai-dashboard\/knowledge-base/);
+  assert.match(source, /aria-multiselectable="true"/);
   const messages = readJson('locale/zh.json').messages;
   const en = readJson('locale/en.json').messages;
-  for (const key of ['styleLabel', 'styleDefault', 'styleSelectHint', 'kbLabel', 'kbNone', 'kbSelectHint', 'kbLoading', 'kbLoadError']) {
+  for (const key of [
+    'styleLabel', 'styleDefault', 'styleSelectHint',
+    'kbLabel', 'kbNone', 'kbSelectHint', 'kbLoading', 'kbLoadError',
+    'kbSelectedCount', 'kbMultiHint', 'kbClearSelection', 'kbNoLibrary',
+  ]) {
     assert.ok(messages[key], key);
     assert.ok(en[key], key);
   }

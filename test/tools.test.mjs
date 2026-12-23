@@ -68,7 +68,8 @@ test('工具清单、输出契约与 pending 卡片：只保留 HTML 生成相�
     assert.equal(tool.presentCall(sampleArgs[tool.name]).card, 'generic');
   }
   assert.deepEqual(tools.html_dashboard_fetch_artifact.parameters.properties.artifact_type.enum, ['html']);
-  assert.equal('repo_ids' in tools.html_dashboard_generate.parameters.properties, false);
+  assert.equal('repo_ids' in tools.html_dashboard_generate.parameters.properties, true);
+  assert.equal('question' in tools.html_dashboard_generate.parameters.properties, true);
   assert.equal('item_ids' in tools.html_dashboard_generate.parameters.properties, false);
   assert.equal(tools.html_dashboard_set_token.presentCall(sampleArgs.html_dashboard_set_token).title, '保存 Token');
   assert.equal(tools.html_dashboard_oauth_login.presentCall(sampleArgs.html_dashboard_oauth_login).title, '授权登录');
@@ -140,7 +141,6 @@ test('html_dashboard_generate：追加动态 HTML 看板指令，支持在原分
   const args = {
     conclusion: '2025 年销售增长 12%',
     conversation_id: 'conv-src',
-    repo_ids: ['repo-1'],
     item_ids: ['item-1'],
   };
   const value = await tools.html_dashboard_generate.execute(args, exec());
@@ -351,7 +351,7 @@ test('401 返回结构化鉴权错误；参数错误抛异常', async () => {
   const meta = metaOf(tools.html_dashboard_generate, args, value);
   assert.equal(meta.kind, 'domery-error');
   assert.equal(meta.errorKind, 'auth');
-  await assert.rejects(() => tools.html_dashboard_generate.execute({ conclusion: '  ' }, exec()), /conclusion 是必填参数/);
+  await assert.rejects(() => tools.html_dashboard_generate.execute({ conclusion: '  ' }, exec()), /conclusion 与 question 至少传一个/);
 });
 
 test('报告风格：styles 列表与 normalizeReportStyle', async () => {
@@ -473,4 +473,53 @@ test('html_dashboard_generate：自动带入聊天框选中的知识库，可被
   );
   await emptyTools.html_dashboard_generate.execute({ conclusion: '结论' }, exec());
   assert.equal('repo_info' in request.params, false);
+});
+
+test('html_dashboard_generate：支持仅传 question 并使用多选的 repo_ids/知识库生成动态看板', async () => {
+  await writeFile(tokenFile, 'test-token');
+  const selected = Object.fromEntries(
+    domeryTools(config, undefined, {
+      getLocale: () => 'zh',
+      getRepoIds: () => ['repo-1', 'repo-2'],
+    }).map((tool) => [tool.name, tool]),
+  );
+  let request;
+  fakeFetch = async (_url, init) => {
+    request = JSON.parse(init.body);
+    return new Response(JSON.stringify({
+      code: 0,
+      data: { conversation_id: 'conv-q', message_id: 'msg-q' },
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+
+  const value = await selected.html_dashboard_generate.execute({
+    question: '各区域本月销售额趋势如何？',
+  }, exec());
+  assert.equal(
+    request.params.content,
+    '各区域本月销售额趋势如何？\n\n请使用所选知识库分析并生成动态HTML看板，并将产物的详细路径写到结论中',
+  );
+  assert.deepEqual(request.params.repo_info, [
+    { type: 'table_repo', values: ['repo-1', 'repo-2'] },
+  ]);
+  assert.deepEqual(request.params.tool_info, {
+    tool_name: 'html-dashboard',
+    html_style_name: '腾讯蓝平台风',
+    tool_code: 3,
+  });
+  assert.match(value.text, /知识库：repo-1、repo-2/);
+
+  // 显式 repo_ids 覆盖聊天框选择
+  await selected.html_dashboard_generate.execute({
+    question: '各区域本月销售额趋势如何？',
+    repo_ids: ['repo-explicit'],
+  }, exec());
+  assert.deepEqual(request.params.repo_info, [
+    { type: 'table_repo', values: ['repo-explicit'] },
+  ]);
+
+  await assert.rejects(
+    () => selected.html_dashboard_generate.execute({}, exec()),
+    /conclusion 与 question 至少传一个/,
+  );
 });
