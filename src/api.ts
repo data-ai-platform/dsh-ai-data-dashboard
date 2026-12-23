@@ -303,7 +303,7 @@ export function makeDomeryApi(
         ? { connectionId: numericConnectionId(params.connectionId) }
         : {}),
     }),
-    knowledgeRepoList: () => request('repo_list', {}),
+    knowledgeRepoList: () => request('repo_list', { need_item_detail: true }),
     // 用只读列表接口确认 token 仍可用；新开放接口使用 semantic_repo_list。
     verifyToken: () => request('semantic_repo_list', { pageNo: 1, pageSize: 1 }),
   };

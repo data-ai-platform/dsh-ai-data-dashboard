@@ -31,6 +31,13 @@ export interface KnowledgeItem {
   itemId: string;
   name: string;
   description: string;
+  fields: KnowledgeItemField[];
+}
+
+export interface KnowledgeItemField {
+  name: string;
+  type: string;
+  description: string;
 }
 
 export interface DataConnection {
@@ -318,12 +325,25 @@ export function normalizeRepoList(raw: unknown): ListResult<SemanticRepo> {
   };
 }
 
+export function normalizeKnowledgeField(raw: unknown): KnowledgeItemField {
+  const node = asRecord(raw);
+  return {
+    name: firstString(node, ['name', 'fieldName', 'field_name', 'colName', 'columnName', 'column_name', 'key', 'field'])
+      || '未命名字段',
+    type: firstString(node, ['type', 'dataType', 'data_type', 'colType', 'columnType', 'fieldType', 'field_type']),
+    description: firstString(node, ['description', 'desc', 'comment', 'remark', 'label', 'title']),
+  };
+}
+
 export function normalizeKnowledgeItem(raw: unknown): KnowledgeItem {
   const node = asRecord(raw);
   return {
     itemId: firstString(node, ['item_id', 'itemId', 'knowledge_id', 'knowledgeId', 'id', 'uuid']),
     name: firstString(node, ['item_name', 'itemName', 'name', 'title', 'label']) || '未命名知识项',
     description: firstString(node, ['description', 'desc', 'remark']),
+    fields: asArray(node.fields ?? node.columns ?? node.fieldList ?? node.field_list)
+      .map(normalizeKnowledgeField)
+      .filter((field) => field.name !== '未命名字段' || field.type !== '' || field.description !== ''),
   };
 }
 

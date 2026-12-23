@@ -207,6 +207,13 @@
     "knowledgeCount": "共 {total} 个知识项",
     "knowledgeColName": "知识项",
     "knowledgeColId": "知识项 ID",
-    "knowledgeColDescription": "描述"
+    "knowledgeColDescription": "描述",
+    "knowledgeDetailTitle": "知识项详情",
+    "knowledgeFieldCount": "字段数量",
+    "knowledgeFieldsTitle": "字段信息",
+    "knowledgeFieldsEmpty": "平台未返回该知识项的字段详情",
+    "knowledgeFieldName": "字段名",
+    "knowledgeFieldType": "类型",
+    "knowledgeFieldDescription": "描述"
   }
 }

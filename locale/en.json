@@ -207,6 +207,13 @@
     "knowledgeCount": "{total} knowledge items",
     "knowledgeColName": "Item",
     "knowledgeColId": "Item ID",
-    "knowledgeColDescription": "Description"
+    "knowledgeColDescription": "Description",
+    "knowledgeDetailTitle": "Knowledge item details",
+    "knowledgeFieldCount": "Fields",
+    "knowledgeFieldsTitle": "Fields",
+    "knowledgeFieldsEmpty": "The platform did not return field details for this item",
+    "knowledgeFieldName": "Field",
+    "knowledgeFieldType": "Type",
+    "knowledgeFieldDescription": "Description"
   }
 }

@@ -1390,6 +1390,7 @@ export function SkillsPanel({
   const [knowledgeReload, setKnowledgeReload] = useState(0);
   const [itemKeywordInput, setItemKeywordInput] = useState('');
   const [itemKeyword, setItemKeyword] = useState('');
+  const [knowledgeDetail, setKnowledgeDetail] = useState<KnowledgeItem>();
 
   const [engines, setEngines] = useState<{
     items: ConnectionEngine[]; loading: boolean; error: string; loaded: boolean;
@@ -1495,6 +1496,7 @@ export function SkillsPanel({
   useEffect(() => {
     setItemKeyword('');
     setItemKeywordInput('');
+    setKnowledgeDetail(undefined);
   }, [knowledgeLibId]);
 
   const loadEngines = useCallback(async (force = false) => {
@@ -1953,19 +1955,29 @@ export function SkillsPanel({
               <>
                 <div style={{ ...styles.hint, marginTop: 8 }}>{t('knowledgeCount', { total: visibleItems.length })}</div>
                 <div style={{ marginTop: 8, border: `1px solid ${colors.border}`, borderRadius: 8, overflow: 'hidden' }}>
-                  <div style={{ ...styles.tableHead, gridTemplateColumns: 'minmax(150px, 1.2fr) minmax(120px, 1fr) minmax(160px, 1.6fr)' }}>
+                  <div style={{ ...styles.tableHead, gridTemplateColumns: 'minmax(150px, 1.2fr) minmax(120px, 1fr) minmax(160px, 1.4fr) auto' }}>
                     <span>{t('knowledgeColName')}</span>
                     <span>{t('knowledgeColId')}</span>
                     <span>{t('knowledgeColDescription')}</span>
+                    <span />
                   </div>
                   {visibleItems.map((item) => (
                     <div
                       key={`${item.itemId}:${item.name}`}
-                      style={{ ...styles.tableRow, gridTemplateColumns: 'minmax(150px, 1.2fr) minmax(120px, 1fr) minmax(160px, 1.6fr)' }}
+                      style={{ ...styles.tableRow, gridTemplateColumns: 'minmax(150px, 1.2fr) minmax(120px, 1fr) minmax(160px, 1.4fr) auto' }}
                     >
                       <span style={{ fontWeight: 500, wordBreak: 'break-word' }}>{item.name}</span>
                       <span style={{ ...styles.mono, color: colors.muted }}>{item.itemId || '—'}</span>
                       <span style={{ color: colors.muted, wordBreak: 'break-word' }}>{item.description || '—'}</span>
+                      <span style={{ textAlign: 'end' }}>
+                        <button
+                          type="button"
+                          style={styles.outlineButton}
+                          onClick={() => setKnowledgeDetail(item)}
+                        >
+                          {t('commonDetail')}
+                        </button>
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -2092,6 +2104,44 @@ export function SkillsPanel({
               </div>
             </div>
           )}
+        </Modal>
+      )}
+
+      {knowledgeDetail && (
+        <Modal
+          title={t('knowledgeDetailTitle')}
+          onClose={() => setKnowledgeDetail(undefined)}
+          t={t}
+          wide
+        >
+          <DetailRow label={t('knowledgeColName')}>{knowledgeDetail.name}</DetailRow>
+          <DetailRow label={t('knowledgeColId')} mono>{knowledgeDetail.itemId || '—'}</DetailRow>
+          <DetailRow label={t('knowledgeColDescription')}>{knowledgeDetail.description || '—'}</DetailRow>
+          <DetailRow label={t('knowledgeFieldCount')}>{String(knowledgeDetail.fields.length)}</DetailRow>
+          <div style={{ marginTop: 14 }}>
+            <div style={{ ...styles.hint, marginBottom: 6 }}>{t('knowledgeFieldsTitle')}</div>
+            {knowledgeDetail.fields.length === 0 ? (
+              <div style={styles.empty}>{t('knowledgeFieldsEmpty')}</div>
+            ) : (
+              <div style={{ border: `1px solid ${colors.border}`, borderRadius: 8, overflow: 'hidden' }}>
+                <div style={{ ...styles.tableHead, gridTemplateColumns: 'minmax(120px, 1fr) 100px minmax(160px, 1.6fr)' }}>
+                  <span>{t('knowledgeFieldName')}</span>
+                  <span>{t('knowledgeFieldType')}</span>
+                  <span>{t('knowledgeFieldDescription')}</span>
+                </div>
+                {knowledgeDetail.fields.map((field, index) => (
+                  <div
+                    key={`${field.name}:${index}`}
+                    style={{ ...styles.tableRow, gridTemplateColumns: 'minmax(120px, 1fr) 100px minmax(160px, 1.6fr)' }}
+                  >
+                    <span style={styles.mono}>{field.name}</span>
+                    <span>{field.type || '—'}</span>
+                    <span style={{ color: colors.muted, wordBreak: 'break-word' }}>{field.description || '—'}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </Modal>
       )}
     </div>

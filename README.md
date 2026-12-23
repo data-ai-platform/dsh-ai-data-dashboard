@@ -8,7 +8,7 @@
 
 - **语义库**：列表（支持 `repoType` 筛选与分页，类型只保留全部 / 我的 / 数据广场）、详情、新建、编辑名称/描述、删除（软删）。其中**数据广场语义库为只读**，不显示编辑/删除，只支持查看详情与知识项；我的语义库支持完整 CRUD。对应 OpenAPI action：`semantic_repo_list` / `semantic_repo_detail` / `semantic_repo_create` / `semantic_repo_update` / `semantic_repo_delete`。
 - **数据连接**：列表（名称关键字）、详情、新建、编辑、删除、测试连通性。新建/编辑表单会读取 `data_connection_engines` 返回的引擎与字段描述，动态渲染连接参数；引擎列表不可用时支持手动填写 `engineCode` 和 JSON 参数。编辑时默认不修改 `params`，避免误覆盖已保存的密钥；可显式勾选「修改连接参数」。对应 action：`data_connection_engines` / `data_connection_list` / `data_connection_detail` / `data_connection_create` / `data_connection_update` / `data_connection_delete` / `data_connection_verify`。
-- **知识项**：**以语义库为维度管理**。选择语义库后只读查看其知识项（名称、itemId、描述），支持关键字过滤；知识项不按数据连接分组。语义库列表中的每个库也提供「知识项」快捷入口。当前使用平台只读的 `repo_list` 返回各语义库的 `items`，因为所给 OpenAPI 文档没有知识项 CRUD action。
+- **知识项**：**以语义库为维度管理**。选择语义库后只读查看其知识项（名称、itemId、描述），支持关键字过滤与「详情」弹窗；详情中展示字段名称、类型和描述。知识项不按数据连接分组。语义库列表中的每个库也提供「知识项」快捷入口。当前使用平台只读的 `repo_list` 并传 `need_item_detail=true` 返回各语义库的 `items` / `fields`，因为所给 OpenAPI 文档没有知识项 CRUD action。
 - **HTML 看板**：保留原有分析结论生成 HTML、轮询、产物定位与侧边栏预览、产物列表、报告样式选择器、OAuth 登录/个人 Token。
 
 > 补充：`data_database_list` / `data_table_list` 仍作为 Agent 工具保留，用于查询数据连接下的数据库与表元数据；它们不属于知识项，也不在主面板的「知识项」页中按连接维度管理。开放接口不支持建库/删库/改表等 DDL。
@@ -53,7 +53,7 @@
 - 默认 `apiUrl` 为 `https://domery.ai/external/abi_shakespeare/openapi/open/skills`（与基础插件及网关路径一致）。如直连文档中的 Dola 环境，可通过插件配置覆盖 `apiUrl`，例如 `https://dola.woa.com/abi_shakespeare/openapi/open/skills`。
 - `connectionId` 在归一化层保存为字符串，调用平台 action 前会转回文档要求的整数。
 - 平台 `semantic_repo_list` 在部分环境对 `repoType=all` 误返回空列表；插件检测到后会改为查询 `user`（我的）与 `install`（数据广场）两个分组并合并去重，因此「全部」也能看到这两类语义库。
-- 知识项列表使用平台只读 `repo_list`，按语义库 `repo_id` 聚合 `items`；页面与 `knowledge_item_list` 均按语义库维度展示。
+- 知识项列表使用平台只读 `repo_list`（`need_item_detail: true`），按语义库 `repo_id` 聚合 `items` 及其 `fields`；页面「详情」与 `knowledge_item_list` 均按语义库维度展示。
 - `params` 中命中 `password` / `secret` / `token` / `credential` / `privateKey` / `accessKey` / `apiKey` 等字段会在返回浏览器和 Agent 前剔除；详情仅显示 `hasPassword`/`passwordSet` 状态。
 - 浏览器侧路由位于 `/api/ai-dashboard/skills/*`，注册在 DSH 的 `connection.fetch` 上，仅本机会话所有者可访问；写请求会校验同源与 `application/json`。
 - token 只保存在 Host 端 `tokenFile`（默认 `~/.dsh/ai-dashboard/token`），不会下发给浏览器。

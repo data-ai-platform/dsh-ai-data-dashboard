@@ -804,8 +804,8 @@ export function dashboardSkillsTools(
   const listKnowledgeItems = defineTool({
     name: 'knowledge_item_list',
     description: copy(
-      '查询指定语义库下的知识项列表（只读；使用平台 repo_list 返回的 items）。repoId 必填，可按 keyword 过滤。知识项以语义库为维度管理，不要按数据连接维度管理；开放文档没有提供知识项的创建/更新/删除 action。',
-      'List knowledge items under a semantic library (read-only; uses items returned by repo_list). Requires repoId and accepts an optional keyword. Knowledge items belong to semantic libraries, not data connections; the OpenAPI document exposes no item CRUD actions.',
+      '查询指定语义库下的知识项详情列表（只读；使用平台 repo_list 并传 need_item_detail=true，返回 items 及其 fields 字段信息）。repoId 必填，可按 keyword 过滤。知识项以语义库为维度管理，不要按数据连接维度管理；开放文档没有提供知识项的创建/更新/删除 action。',
+      'List knowledge items with details under a semantic library (read-only; calls repo_list with need_item_detail=true to include item fields). Requires repoId and accepts an optional keyword. Knowledge items belong to semantic libraries, not data connections; no item CRUD actions are documented.',
     ),
     parameters: {
       repoId: { type: 'string', required: true, description: copy('语义库 ID（repoId）', 'Semantic library repoId') },
@@ -833,7 +833,8 @@ export function dashboardSkillsTools(
         const lines = items.map((item) => {
           const id = item.itemId ? `（itemId=${item.itemId}）` : '';
           const desc = item.description ? ` — ${short(item.description, 120)}` : '';
-          return `- ${item.name}${id}${desc}`;
+          const fields = `（字段 ${item.fields.length} 个）`;
+          return `- ${item.name}${id}${fields}${desc}`;
         });
         const text = items.length === 0
           ? `语义库（repoId=${repoId}）下没有知识项${keyword ? `匹配「${args.keyword?.trim()}」` : ''}。`

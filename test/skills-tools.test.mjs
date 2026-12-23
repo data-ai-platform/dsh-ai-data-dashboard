@@ -350,20 +350,27 @@ test('knowledge_item_list：按 repoId 返回语义库的知识项，支持关�
       repo_id: 'r-1',
       name: '销售语义库',
       items: [
-        { item_id: 'i-1', name: '订单表', description: '订单明细' },
+        { item_id: 'i-1', name: '订单表', description: '订单明细', fields: [
+          { name: 'order_id', type: 'BIGINT', comment: '订单 ID' },
+          { fieldName: 'amount', dataType: 'DECIMAL', description: '金额' },
+        ] },
         { item_id: 'i-2', name: '客户表', description: '客户信息' },
       ],
     }],
     market: [{ repo_id: 'market-1', name: '美股', items: [{ item_id: 'i-m', name: 'EOD 行情' }] }],
   };
   let value = await tools.knowledge_item_list.execute({ repoId: 'r-1' }, exec());
-  assert.deepEqual(requestLog[0], { action: 'repo_list', params: {} });
+  assert.deepEqual(requestLog[0], { action: 'repo_list', params: { need_item_detail: true } });
   assert.match(value.text, /订单表/);
   assert.match(value.text, /客户表/);
   assert.doesNotMatch(value.text, /EOD 行情/);
   let meta = metaOf(tools.knowledge_item_list, {}, value);
   assert.equal(meta.data.repoId, 'r-1');
   assert.equal(meta.data.items.length, 2);
+  assert.deepEqual(meta.data.items[0].fields, [
+    { name: 'order_id', type: 'BIGINT', description: '订单 ID' },
+    { name: 'amount', type: 'DECIMAL', description: '金额' },
+  ]);
 
   value = await tools.knowledge_item_list.execute({ repoId: 'r-1', keyword: '订单' }, exec());
   meta = metaOf(tools.knowledge_item_list, {}, value);

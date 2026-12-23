@@ -300,7 +300,7 @@ test('知识项接口：复用只读 repo_list 返回按语义库分组的 items
   };
   const response = await handle(request('/knowledge-items'));
   assert.equal(response.status, 200);
-  assert.deepEqual(requestLog[0], { action: 'repo_list', params: {} });
+  assert.deepEqual(requestLog[0], { action: 'repo_list', params: { need_item_detail: true } });
   const body = await json(response);
   assert.equal(body.data.user[0].items[0].item_id, 'i-1');
 });
