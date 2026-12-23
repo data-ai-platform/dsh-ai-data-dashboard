@@ -117,7 +117,7 @@
     "reposEmpty": "No semantic libraries yet. Use “New semantic library” to create one.",
     "repoTypeLabel": "Type",
     "repoTypeAll": "All",
-    "repoTypeUser": "My libraries (user)",
+    "repoTypeUser": "My libraries",
     "repoTypeInstall": "Data Plaza",
     "repoTypeUnknown": "Unknown",
     "repoOwner": "Owner: {owner}",

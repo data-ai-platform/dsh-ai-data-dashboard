@@ -117,7 +117,7 @@
     "reposEmpty": "还没有语义库。点击「新建语义库」创建第一个。",
     "repoTypeLabel": "类型",
     "repoTypeAll": "全部",
-    "repoTypeUser": "我的（自建）",
+    "repoTypeUser": "我的",
     "repoTypeInstall": "数据广场",
     "repoTypeUnknown": "未知",
     "repoOwner": "所有者：{owner}",
