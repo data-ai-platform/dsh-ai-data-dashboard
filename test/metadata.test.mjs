@@ -215,6 +215,8 @@ test('数据资产管理界面：四个页签、双语 CRUD 文案与 Skills 路
   assert.match(client, /id: 'connections', labelKey: 'tabConnections'/);
   assert.match(client, /id: 'knowledge', labelKey: 'tabKnowledge'/);
   assert.match(client, /id: 'artifacts', labelKey: 'tabArtifacts'/);
+  assert.match(client, /role="tablist"/);
+  assert.match(client, /role="tab"[\s\S]*?aria-selected=\{isActive\}/);
   assert.match(client, /\/api\/ai-dashboard\/skills\//);
   const host = readFileSync(join(root, 'src/index.ts'), 'utf8')
     + readFileSync(join(root, 'src/skills-tools.ts'), 'utf8');

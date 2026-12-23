@@ -1638,22 +1638,36 @@ export function SkillsPanel({
             </button>
           </div>
         </div>
-        <div style={styles.toolbar}>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
-            <span style={{ color: colors.muted }}>{t('repoTypeLabel')}</span>
-            <select
-              style={styles.select}
-              value={repoType}
-              onChange={(event) => {
-                setRepoType(event.target.value as RepoType);
-                setRepoPage(1);
-              }}
-            >
-              {REPO_TYPES.map((type) => (
-                <option key={type} value={type}>{repoTypeLabel(type, t)}</option>
-              ))}
-            </select>
-          </label>
+        <div
+          role="tablist"
+          aria-label={t('repoTypeLabel')}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 2,
+            marginBottom: 12,
+            borderBottom: `1px solid ${colors.border}`,
+            overflowX: 'auto',
+          }}
+        >
+          {REPO_TYPES.map((type) => {
+            const isActive = repoType === type;
+            return (
+              <button
+                key={type}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                style={{ ...styles.tab, ...(isActive ? styles.tabActive : {}) }}
+                onClick={() => {
+                  setRepoType(type);
+                  setRepoPage(1);
+                }}
+              >
+                {repoTypeLabel(type, t)}
+              </button>
+            );
+          })}
         </div>
         {repos.error && <div role="alert" style={{ ...styles.errorBox, marginBottom: 10 }}>{repos.error}</div>}
         {repos.loading && repos.items.length === 0 && <div style={{ ...styles.empty, marginBottom: 10 }}>{t('commonLoading')}</div>}
