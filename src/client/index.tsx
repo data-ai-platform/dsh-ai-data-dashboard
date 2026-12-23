@@ -11,6 +11,7 @@ import {
   type DomeryOAuthStatus,
 } from '../fragment.ts';
 import { normalizeReportStyle, REPORT_STYLES } from '../styles.ts';
+import { normalizeRepoList, type SemanticRepo } from '../skills.ts';
 import { PlatformAccountBar, SkillsPanel } from './skills-panel.tsx';
 import zhLocale from '../../locale/zh.json';
 import enLocale from '../../locale/en.json';
@@ -1380,9 +1381,168 @@ type ComposerInputSlots = {
   inject(name: string, callback: () => () => void): () => void;
   register(
     options: { name: string; id: string; order?: number; locale?: string },
-    component: (props: { t: Translate }) => ReactNode,
+    component: (props: { t: Translate; sessionId?: string }) => ReactNode,
   ): () => void;
 };
+
+const KNOWLEDGE_BASE_STORAGE_PREFIX = 'ai-dashboard.knowledge-base.v1.';
+
+/** 聊天输入框工具行里的「知识库」选择器：选中的库用于问数和生成动态 HTML 看板。 */
+function KnowledgeBaseSelect({ t, sessionId }: { t: Translate; sessionId?: string }) {
+  const sid = sessionId?.trim() || 'default';
+  const [repos, setRepos] = useState<SemanticRepo[]>([]);
+  const [selected, setSelected] = useState('');
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    const onFocus = () => setReloadKey((value) => value + 1);
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const [reposResponse, bindingResponse] = await Promise.all([
+          fetch('/api/ai-dashboard/skills/repos?repoType=all&pageNo=1&pageSize=500', {
+            signal: controller.signal,
+          }),
+          fetch(`/api/ai-dashboard/knowledge-base?sessionId=${encodeURIComponent(sid)}`, {
+            signal: controller.signal,
+          }),
+        ]);
+        if (!reposResponse.ok) throw new Error(`HTTP ${reposResponse.status}`);
+        const reposPayload = await reposResponse.json().catch(() => null) as { data?: unknown } | null;
+        const list = normalizeRepoList(reposPayload?.data ?? {}).items;
+        let bound = '';
+        if (bindingResponse.ok) {
+          const bindingPayload = await bindingResponse.json().catch(() => null) as { repoId?: unknown } | null;
+          if (typeof bindingPayload?.repoId === 'string') bound = bindingPayload.repoId.trim();
+        }
+        if (!bound) {
+          try {
+            bound = localStorage.getItem(`${KNOWLEDGE_BASE_STORAGE_PREFIX}${sid}`) ?? '';
+          } catch {
+            bound = '';
+          }
+          if (bound && list.some((repo) => repo.repoId === bound)) {
+            void fetch('/api/ai-dashboard/knowledge-base', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ sessionId: sid, repoId: bound }),
+            }).catch(() => undefined);
+          }
+        }
+        if (controller.signal.aborted) return;
+        setRepos(list);
+        setSelected(list.some((repo) => repo.repoId === bound) ? bound : '');
+        setStatus('ready');
+        setError('');
+      } catch (reason) {
+        if (controller.signal.aborted) return;
+        setStatus('error');
+        setError(reason instanceof Error ? reason.message : String(reason));
+      }
+    }
+    setStatus('loading');
+    setError('');
+    void load();
+    return () => controller.abort();
+  }, [sid, reloadKey]);
+
+  async function change(next: string) {
+    if (next === selected || saving) return;
+    const previous = selected;
+    setSelected(next);
+    setSaving(true);
+    setError('');
+    try {
+      try {
+        localStorage.setItem(`${KNOWLEDGE_BASE_STORAGE_PREFIX}${sid}`, next);
+      } catch {
+        // 本地存储失败不影响 Host 上报。
+      }
+      const response = await fetch('/api/ai-dashboard/knowledge-base', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sessionId: sid, repoId: next }),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    } catch (reason) {
+      setSelected(previous);
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <label
+      title={status === 'error' ? t('kbLoadError') : t('kbSelectHint')}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 4,
+        height: 24,
+        padding: '0 4px 0 8px',
+        borderRadius: 999,
+        border: '0.5px solid var(--dsw-alias-border-l2)',
+        background: 'var(--dsw-alias-bg-layer-2)',
+        color: 'var(--dsw-alias-label-secondary, #5c6572)',
+        fontSize: 12,
+        lineHeight: '20px',
+        whiteSpace: 'nowrap',
+        flex: 'none',
+      }}
+    >
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path
+          d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Z"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinejoin="round"
+        />
+        <path d="M4 17.5A2.5 2.5 0 0 1 6.5 15H20" stroke="currentColor" strokeWidth="1.7" />
+      </svg>
+      <span>{t('kbLabel')}</span>
+      <select
+        aria-label={t('kbLabel')}
+        title={t('kbSelectHint')}
+        value={selected}
+        disabled={status !== 'ready' || saving}
+        onChange={(event) => { void change(event.target.value); }}
+        style={{
+          border: 'none',
+          outline: 'none',
+          background: 'transparent',
+          color: 'var(--dsw-alias-label-primary, #1f2329)',
+          fontFamily: 'inherit',
+          fontSize: 12,
+          lineHeight: '20px',
+          cursor: 'pointer',
+          maxWidth: 200,
+        }}
+      >
+        {status === 'loading' && <option value="">{t('kbLoading')}</option>}
+        {status === 'error' && <option value="">{t('kbLoadError')}</option>}
+        {status === 'ready' && (
+          <>
+            <option value="">{t('kbNone')}</option>
+            {repos.map((repo) => (
+              <option key={repo.repoId} value={repo.repoId}>
+                {repo.name}{repo.repoType === 'install' ? `（${t('repoTypeInstall')}）` : ''}
+              </option>
+            ))}
+          </>
+        )}
+      </select>
+    </label>
+  );
+}
 
 function readStoredReportStyle(): string {
   try {
@@ -1560,6 +1720,15 @@ export function apply(ctx: ClientContext): void {
 
   // 聊天输入框工具行里的报告风格选择器。
   const composerInputSlots = ctx.slots as unknown as ComposerInputSlots;
+  composerInputSlots.inject('conversation.input.left', () => composerInputSlots.register(
+    {
+      name: 'conversation.input.left',
+      id: 'ai-dashboard-knowledge-base',
+      order: 19,
+      locale: LOCALE_NAMESPACE,
+    },
+    (props) => <KnowledgeBaseSelect t={props.t} sessionId={props.sessionId} />,
+  ));
   composerInputSlots.inject('conversation.input.left', () => composerInputSlots.register(
     {
       name: 'conversation.input.left',

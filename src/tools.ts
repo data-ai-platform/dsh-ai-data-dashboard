@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { DomeryApiError, makeDomeryApi } from './api.ts';
 import { artifactsFileFor, extractHtmlTitle, fallbackArtifactTitle, recordArtifact } from './artifacts-store.ts';
-import { normalizeReportStyle, reportStyleLabel } from './styles.ts';
+import { normalizeReportStyle, reportStyleLabel, reportStylePlatformName } from './styles.ts';
 import type { DomeryConfig } from './config.ts';
 import {
   createDomeryOAuth,
@@ -46,6 +46,8 @@ export interface DomeryToolOptions {
   getLocale?: () => ToolLocale;
   /** 聊天框风格选择器当前选中的报告风格 id；空串表示默认风格。 */
   getStyle?: () => string;
+  /** 聊天框知识库选择器当前选中的语义库 repoId；空串表示不使用知识库。 */
+  getRepoId?: (exec: unknown) => string;
 }
 
 function asPayload(meta: DomeryMeta): JsonValue {
@@ -208,7 +210,7 @@ export function domeryTools(
       await chmod(file, 0o600).catch(() => undefined);
       return output(
         { kind: 'domery-token', tokenFile: file, hasToken: true },
-        `Token 已写入 ${file}（权限 600）。接下来可以调用 html_dashboard_generate，把数据报告结论生成 HTML 看板。`,
+        `Token 已写入 ${file}（权限 600）。接下来可以调用 html_dashboard_generate，把数据报告结论生成动态 HTML 看板。`,
       );
     },
     presentCall: () => ({ card: 'generic', title: '保存 Token', kind: 'other' }),
@@ -274,23 +276,27 @@ export function domeryTools(
   });
 
   const instruction = {
-    zh: '请使用这个结论生成html，并将产物的详细路径写到结论中',
-    en: 'Please generate an HTML page from this conclusion and write the artifact path into the conclusion.',
+    zh: '请使用这个结论生成动态HTML看板，并将产物的详细路径写到结论中',
+    en: 'Please generate a dynamic HTML dashboard from this conclusion and write the artifact path into the conclusion.',
   } as const;
+  const legacyInstructions = [
+    '请使用这个结论生成html，并将产物的详细路径写到结论中',
+    'Please generate an HTML page from this conclusion and write the artifact path into the conclusion.',
+  ];
 
   /** 聊天框选了报告风格时，把它拼到发给数据平台的指令里。 */
   const styleInstruction = (style: string, locale: ToolLocale): string => {
     const label = reportStyleLabel(style, locale);
     return locale === 'zh'
-      ? `请使用「${label}」生成 HTML 看板。`
-      : `Please use the "${label}" style for the HTML dashboard.`;
+      ? `请使用「${label}」生成动态HTML看板。`
+      : `Please use the "${label}" style for the dynamic HTML dashboard.`;
   };
 
   const makeHtml = defineTool({
     name: 'html_dashboard_generate',
     description: buildLocale === 'en'
-      ? `Start HTML generation on the data platform from a data report conclusion: appends "${instruction.en}" to the conclusion and calls new. Pass conclusion; optionally pass conversation_id to append the request to an existing analysis conversation. Returns conversation_id and message_id; then call html_dashboard_poll, and finally html_dashboard_fetch_artifact (artifact_type="html") to locate the HTML artifact and get its link. Never download the file.`
-      : `根据数据报告 / 分析结论在数据平台发起 HTML 生成：会在结论末尾追加「${instruction.zh}」并调用 new。传 conclusion；可选传原分析会话 conversation_id（在原会话中继续）。返回 conversation_id 和 message_id；接着用 html_dashboard_poll 等待完成，再用 html_dashboard_fetch_artifact（artifact_type="html"）定位 HTML 产物并给出数据平台查看链接，不下载文件。`,
+      ? `Start dynamic HTML dashboard generation on the data platform from a data report conclusion: appends "${instruction.en}" to the conclusion and calls new with tool_info html-dashboard. Pass conclusion; optionally pass conversation_id to append to an existing analysis conversation. The knowledge base selected under the composer (or repo_id) is sent as repo_info automatically. Returns conversation_id and message_id; then call html_dashboard_poll, and finally html_dashboard_fetch_artifact (artifact_type="html") to locate the artifact and get its link. Never download the file.`
+      : `根据数据报告 / 分析结论在数据平台发起动态 HTML 看板生成：会在结论末尾追加「${instruction.zh}」并调用 new，同时传 tool_info（html-dashboard）。传 conclusion；可选传原分析会话 conversation_id（在原会话中继续）。聊天框下方选中的知识库会自动作为 repo_info 传入，也可显式传 repo_id。返回 conversation_id 和 message_id；接着用 html_dashboard_poll 等待完成，再用 html_dashboard_fetch_artifact（artifact_type="html"）定位产物并给出数据平台查看链接，不下载文件。`,
     parameters: {
       conclusion: {
         type: 'string',
@@ -305,6 +311,12 @@ export function domeryTools(
           ? 'Optional source conversation_id; the HTML request is appended to that conversation'
           : '可选，原分析会话的 conversation_id；传入后在原会话中继续',
       },
+      repo_id: {
+        type: 'string',
+        description: buildLocale === 'en'
+          ? 'Optional semantic library repoId; when omitted, the knowledge base selected under the composer is used'
+          : '可选，语义库 repoId；不传时使用聊天框下方选择的知识库',
+      },
     } as const,
     output: {
       schema: OUTPUT_SCHEMA,
@@ -318,20 +330,38 @@ export function domeryTools(
         throw new Error(`html_dashboard_generate: ${locale === 'en' ? 'conclusion is required' : 'conclusion 是必填参数'}`);
       }
       const sourceConversationId = args.conversation_id?.trim() ?? '';
+      const selectedRepoId = args.repo_id?.trim() ||
+        (options.getRepoId?.(exec) ?? '').trim();
       const token = await readToken(config);
       if (!token) return noToken(config);
 
-      const alreadyInstructed = conclusion.includes(instruction.zh)
-        || conclusion.includes(instruction.en);
+      let baseConclusion = conclusion;
+      for (const legacy of legacyInstructions) {
+        if (baseConclusion.includes(legacy)) {
+          baseConclusion = baseConclusion.replace(legacy, instruction[locale]);
+        }
+      }
+      const alreadyInstructed = baseConclusion.includes(instruction.zh)
+        || baseConclusion.includes(instruction.en);
       const style = currentStyle();
-      const parts = [conclusion];
+      const parts = [baseConclusion];
       if (!alreadyInstructed) parts.push(instruction[locale]);
       if (style) parts.push(styleInstruction(style, locale));
       const content = parts.join('\n\n');
+      const toolInfo = {
+        tool_name: 'html-dashboard',
+        html_style_name: reportStylePlatformName(style),
+        tool_code: 3,
+      };
+      const repoInfo = selectedRepoId
+        ? [{ type: 'table_repo' as const, values: [selectedRepoId] }]
+        : undefined;
       try {
         const result = await apiFor(token, exec.signal).newConversation({
           content,
           ...(sourceConversationId ? { conversation_id: sourceConversationId } : {}),
+          ...(repoInfo ? { repo_info: repoInfo } : {}),
+          tool_info: toolInfo,
         });
         const conversationId = conversationIdFrom(result) || sourceConversationId;
         if (!conversationId) throw new Error('数据平台没有返回 conversation_id');
@@ -350,21 +380,24 @@ export function domeryTools(
             ? ` Report style: ${reportStyleLabel(style, 'en')}.`
             : `报告样式：${reportStyleLabel(style, 'zh')}。`)
           : '';
+        const repoNote = selectedRepoId
+          ? (locale === 'en' ? ` Knowledge base: ${selectedRepoId}.` : `知识库：${selectedRepoId}。`)
+          : '';
         const text = (locale === 'en'
-          ? `HTML generation started: conversation_id=${conversationId}${messageId ? `, message_id=${messageId}` : ''}. `
+          ? `Dynamic HTML dashboard generation started: conversation_id=${conversationId}${messageId ? `, message_id=${messageId}` : ''}. `
             + `Call html_dashboard_poll with conversation_id${messageId ? ' and message_id' : ''} until it finishes, `
             + `then call html_dashboard_fetch_artifact with conversation_id, artifact_type="html" and the html_dashboard_poll conclusion to get the artifact card and the link. `
             + `Do not download the file, do not call present. View on the data platform: ${link}`
-          : `已发起 HTML 生成，conversation_id=${conversationId}${messageId ? `，message_id=${messageId}` : ''}。`
+          : `已发起动态 HTML 看板生成，conversation_id=${conversationId}${messageId ? `，message_id=${messageId}` : ''}。`
             + `请调用 html_dashboard_poll（传入 conversation_id${messageId ? ' 和 message_id' : ''}）等待完成，`
             + `完成后调用 html_dashboard_fetch_artifact（传入 conversation_id、artifact_type="html" 和 html_dashboard_poll 返回的结论）获取产物卡片和数据平台查看链接。`
-            + `不要下载文件，也不要调用 present。平台查看：${link}`) + styleNote;
+            + `不要下载文件，也不要调用 present。平台查看：${link}`) + styleNote + repoNote;
         return output(meta, text);
       } catch (error) {
         return errorOutput(error, config, 'html_dashboard_generate');
       }
     },
-    presentCall: () => ({ card: 'generic', title: '发起 HTML 生成', kind: 'fetch' }),
+    presentCall: () => ({ card: 'generic', title: '发起动态 HTML 看板', kind: 'fetch' }),
     presentResult: resultPresenter,
   });
 

@@ -72,7 +72,7 @@ test('工具清单、输出契约与 pending 卡片：只保留 HTML 生成相�
   assert.equal('item_ids' in tools.html_dashboard_generate.parameters.properties, false);
   assert.equal(tools.html_dashboard_set_token.presentCall(sampleArgs.html_dashboard_set_token).title, '保存 Token');
   assert.equal(tools.html_dashboard_oauth_login.presentCall(sampleArgs.html_dashboard_oauth_login).title, '授权登录');
-  assert.equal(tools.html_dashboard_generate.presentCall(sampleArgs.html_dashboard_generate).title, '发起 HTML 生成');
+  assert.equal(tools.html_dashboard_generate.presentCall(sampleArgs.html_dashboard_generate).title, '发起动态 HTML 看板');
   assert.equal(tools.html_dashboard_poll.presentCall(sampleArgs.html_dashboard_poll).title, '等待 HTML 生成结果');
   assert.equal(tools.html_dashboard_fetch_artifact.presentCall(sampleArgs.html_dashboard_fetch_artifact).title, '获取 HTML 产物');
 });
@@ -127,7 +127,7 @@ test('html_dashboard_oauth_login：未开始时 wait 返回 none，login 返回�
   assert.equal('redirectUri' in loginMeta, false);
 });
 
-test('html_dashboard_generate：追加 HTML 指令，支持在原分析会话继续，不再传知识库上下文', async () => {
+test('html_dashboard_generate：追加动态 HTML 看板指令，支持在原分析会话继续，默认不传知识库上下文', async () => {
   await writeFile(tokenFile, 'test-token');
   let request;
   fakeFetch = async (_url, init) => {
@@ -151,8 +151,13 @@ test('html_dashboard_generate：追加 HTML 指令，支持在原分析会话继
   assert.equal('repo_info' in request.params, false);
   assert.equal(
     request.params.content,
-    '2025 年销售增长 12%\n\n请使用这个结论生成html，并将产物的详细路径写到结论中',
+    '2025 年销售增长 12%\n\n请使用这个结论生成动态HTML看板，并将产物的详细路径写到结论中',
   );
+  assert.deepEqual(request.params.tool_info, {
+    tool_name: 'html-dashboard',
+    html_style_name: '腾讯蓝平台风',
+    tool_code: 3,
+  });
   const meta = metaOf(tools.html_dashboard_generate, args, value);
   assert.equal(meta.kind, 'domery-artifact-request');
   assert.equal(meta.artifactType, 'html');
@@ -181,15 +186,20 @@ test('html_dashboard_generate：不传会话也能发起，重复调用不重复
   assert.equal('repo_info' in request.params, false);
   assert.equal(
     request.params.content,
-    '结论\n\n请使用这个结论生成html，并将产物的详细路径写到结论中',
+    '结论\n\n请使用这个结论生成动态HTML看板，并将产物的详细路径写到结论中',
   );
   const meta = metaOf(tools.html_dashboard_generate, args, value);
   assert.equal(meta.kind, 'domery-artifact-request');
   assert.equal(meta.artifactType, 'html');
   assert.equal(meta.followup, false);
 
-  const instructed = '已有结论\n\n请使用这个结论生成html，并将产物的详细路径写到结论中';
+  const instructed = '已有结论\n\n请使用这个结论生成动态HTML看板，并将产物的详细路径写到结论中';
   await tools.html_dashboard_generate.execute({ conclusion: instructed }, exec());
+  assert.equal(request.params.content, instructed);
+
+  // 旧版指令会迁移成动态看板指令，不重复追加。
+  const legacy = '已有结论\n\n请使用这个结论生成html，并将产物的详细路径写到结论中';
+  await tools.html_dashboard_generate.execute({ conclusion: legacy }, exec());
   assert.equal(request.params.content, instructed);
 });
 
@@ -212,9 +222,9 @@ test('html_dashboard_generate：英文界面下使用英文指令、描述与提
   assert.equal(request.params.thinking_enabled, false);
   assert.equal(
     request.params.content,
-    'Growth 28%\n\nPlease generate an HTML page from this conclusion and write the artifact path into the conclusion.',
+    'Growth 28%\n\nPlease generate a dynamic HTML dashboard from this conclusion and write the artifact path into the conclusion.',
   );
-  assert.match(enTools.html_dashboard_generate.description, /Start HTML generation/);
+  assert.match(enTools.html_dashboard_generate.description, /Start dynamic HTML dashboard generation/);
   assert.match(value.text, /Call html_dashboard_poll/);
   assert.doesNotMatch(value.text, /请调用 html_dashboard_poll/);
 });
@@ -388,24 +398,31 @@ test('html_dashboard_generate：把选中的报告风格拼进指令，默认不
   await styled.html_dashboard_generate.execute({ conclusion: '结论' }, exec());
   assert.equal(
     request.params.content,
-    '结论\n\n请使用这个结论生成html，并将产物的详细路径写到结论中',
+    '结论\n\n请使用这个结论生成动态HTML看板，并将产物的详细路径写到结论中',
   );
+  assert.deepEqual(request.params.tool_info, {
+    tool_name: 'html-dashboard',
+    html_style_name: '腾讯蓝平台风',
+    tool_code: 3,
+  });
 
   style = 'styleTechBlue';
   const value = await styled.html_dashboard_generate.execute({ conclusion: '结论' }, exec());
   assert.equal(
     request.params.content,
-    '结论\n\n请使用这个结论生成html，并将产物的详细路径写到结论中\n\n请使用「科技蓝风」生成 HTML 看板。',
+    '结论\n\n请使用这个结论生成动态HTML看板，并将产物的详细路径写到结论中\n\n请使用「科技蓝风」生成动态HTML看板。',
   );
+  assert.equal(request.params.tool_info.html_style_name, '腾讯蓝平台风');
   assert.match(value.text, /报告样式：科技蓝风。/);
   assert.doesNotMatch(value.text, /styleTechBlue/);
 
   style = 'styleCyberpunk';
-  await styled.html_dashboard_generate.execute({ conclusion: '结论\n\n请使用这个结论生成html，并将产物的详细路径写到结论中' }, exec());
+  await styled.html_dashboard_generate.execute({ conclusion: '结论\n\n请使用这个结论生成动态HTML看板，并将产物的详细路径写到结论中' }, exec());
   assert.equal(
     request.params.content,
-    '结论\n\n请使用这个结论生成html，并将产物的详细路径写到结论中\n\n请使用「赛博朋克风」生成 HTML 看板。',
+    '结论\n\n请使用这个结论生成动态HTML看板，并将产物的详细路径写到结论中\n\n请使用「赛博朋克风」生成动态HTML看板。',
   );
+  assert.equal(request.params.tool_info.html_style_name, '赛博朋克风');
 
   // 英文界面：风格指令为英文
   const enTools = Object.fromEntries(
@@ -414,7 +431,46 @@ test('html_dashboard_generate：把选中的报告风格拼进指令，默认不
   const enValue = await enTools.html_dashboard_generate.execute({ conclusion: 'Growth 28%' }, exec());
   assert.equal(
     request.params.content,
-    'Growth 28%\n\nPlease generate an HTML page from this conclusion and write the artifact path into the conclusion.\n\nPlease use the "Data Dashboard" style for the HTML dashboard.',
+    'Growth 28%\n\nPlease generate a dynamic HTML dashboard from this conclusion and write the artifact path into the conclusion.\n\nPlease use the "Data Dashboard" style for the dynamic HTML dashboard.',
   );
+  assert.equal(request.params.tool_info.html_style_name, '数据看板风');
   assert.match(enValue.text, /Report style: Data Dashboard\./);
+});
+
+test('html_dashboard_generate：自动带入聊天框选中的知识库，可被 repo_id 覆盖', async () => {
+  await writeFile(tokenFile, 'test-token');
+  const selected = Object.fromEntries(
+    domeryTools(config, undefined, {
+      getLocale: () => 'zh',
+      getRepoId: () => 'repo-selected',
+    }).map((tool) => [tool.name, tool]),
+  );
+  let request;
+  fakeFetch = async (_url, init) => {
+    request = JSON.parse(init.body);
+    return new Response(JSON.stringify({
+      code: 0,
+      data: { conversation_id: 'conv-kb', message_id: 'msg-kb' },
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+
+  const value = await selected.html_dashboard_generate.execute({ conclusion: '结论' }, exec());
+  assert.deepEqual(request.params.repo_info, [
+    { type: 'table_repo', values: ['repo-selected'] },
+  ]);
+  assert.match(value.text, /知识库：repo-selected/);
+
+  await selected.html_dashboard_generate.execute({
+    conclusion: '结论',
+    repo_id: 'repo-override',
+  }, exec());
+  assert.deepEqual(request.params.repo_info, [
+    { type: 'table_repo', values: ['repo-override'] },
+  ]);
+
+  const emptyTools = Object.fromEntries(
+    domeryTools(config, undefined, { getRepoId: () => '' }).map((tool) => [tool.name, tool]),
+  );
+  await emptyTools.html_dashboard_generate.execute({ conclusion: '结论' }, exec());
+  assert.equal('repo_info' in request.params, false);
 });

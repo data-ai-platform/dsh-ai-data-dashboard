@@ -1,6 +1,6 @@
 # AI 数据看板（dsh-ai-dashboard）
 
-基于 `dsh-ai-html-dashboard` 改造的 DeepSeek Harness 插件：在保留「分析结论 → HTML 看板」能力的同时，接入数据平台开放接口，支持管理**语义库**、**知识项**与**数据连接**。
+基于 `dsh-ai-html-dashboard` 改造的 DeepSeek Harness 插件：在保留「分析结论 → 动态 HTML 看板」能力的同时，接入数据平台开放接口，支持管理**语义库**、**知识项**与**数据连接**。
 
 ## 功能概览
 
@@ -12,7 +12,8 @@
 - **知识项**：**以语义库为维度管理**。选择语义库后查看其知识项（名称、itemId、描述），支持关键字过滤与「详情」弹窗；详情中展示字段名称、类型和描述。知识项不按数据连接分组。语义库列表中的每个库也提供「知识项」快捷入口。
   - **创建知识项**：支持两种方式——「从数据连接添加」选择已有连接、数据库和表，调用 `datasource_register` 批量创建知识项；「上传文件」调用 multipart `file_upload` 上传文件创建非结构化知识项（单次 ≤ 25MB，支持 md/csv/txt/docx/pdf/ppt/pptx/图片/代码等）。
   - **读取**：使用 `repo_list` 并传 `need_item_detail=true` 返回各语义库的 `items` / `fields`；开放文档没有通用知识项更新/删除 action。
-- **HTML 看板**：保留原有分析结论生成 HTML、轮询、产物定位与侧边栏预览、产物列表、报告样式选择器、OAuth 登录/个人 Token。
+- **动态 HTML 看板**：保留原有分析结论生成、轮询、产物定位与侧边栏预览、产物列表、报告样式选择器、OAuth 登录/个人 Token。调用 `html_dashboard_generate` 时会在结论后拼接「请使用这个结论生成动态HTML看板，并将产物的详细路径写到结论中」，并传 `tool_info`：`{ tool_name: 'html-dashboard', html_style_name, tool_code: 3 }`。
+- **聊天框知识库选择器**：聊天输入框下方新增「知识库」选择器（与报告样式并排），选择结果按当前会话保存；`html_dashboard_generate` 会自动把选中的语义库作为 `repo_info: [{ type: 'table_repo', values: [repoId] }]` 传给数据平台，用于问数和动态看板生成。未选择时可通过工具参数 `repo_id` 显式指定。
 
 > 补充：`data_database_list` / `data_table_list` 仍作为 Agent 工具保留，用于查询数据连接下的数据库与表元数据；它们不属于知识项，也不在主面板的「知识项」页中按连接维度管理。开放接口不支持建库/删库/改表等 DDL。
 
@@ -47,7 +48,7 @@
 | --- | --- |
 | `html_dashboard_set_token` | 保存用户提供的个人 Token |
 | `html_dashboard_oauth_login` / `html_dashboard_oauth_login_wait` | 发起并检查 OAuth2 授权 |
-| `html_dashboard_generate` | 根据结论发起 HTML 生成 |
+| `html_dashboard_generate` | 根据结论发起动态 HTML 看板生成（附带选中知识库 `repo_info` 与动态看板 `tool_info`） |
 | `html_dashboard_poll` | 等待生成完成取回结论 |
 | `html_dashboard_fetch_artifact` | 定位 HTML 产物并返回数据平台链接 |
 

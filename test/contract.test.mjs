@@ -228,12 +228,16 @@ test('makeDomeryApi: action/params 请求格式与 Bearer 头', async () => {
     conversation_id: 'c-src',
     model_id: '13',
     thinking_enabled: true,
+    repo_info: [{ type: 'table_repo', values: ['repo-kb'] }],
+    tool_info: { tool_name: 'html-dashboard', html_style_name: '腾讯蓝平台风', tool_code: 3 },
   });
   assert.deepEqual(calls[0].body, {
     action: 'new',
     params: {
       content: '请把结论生成 HTML',
       conversation_id: 'c-src',
+      repo_info: [{ type: 'table_repo', values: ['repo-kb'] }],
+      tool_info: { tool_name: 'html-dashboard', html_style_name: '腾讯蓝平台风', tool_code: 3 },
       model_id: '20210',
       thinking_enabled: false,
     },

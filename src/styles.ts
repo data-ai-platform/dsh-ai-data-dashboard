@@ -12,6 +12,19 @@ export const REPORT_STYLES = [
 export type ReportStyleId = (typeof REPORT_STYLES)[number]['id'];
 export type ReportStyleLocale = 'zh' | 'en';
 
+/** 数据平台动态 HTML 看板（tool_info.html_style_name）使用的风格名称。 */
+const PLATFORM_STYLE_NAMES: Record<ReportStyleId, string> = {
+  styleTechBlue: '腾讯蓝平台风',
+  styleAcademicReport: '学术汇报风',
+  styleBlackGoldBusiness: '黑金商务风',
+  styleDataDashboard: '数据看板风',
+  styleComic: '漫画风',
+  styleIvoryBusiness: '象牙商务风',
+  styleCyberpunk: '赛博朋克风',
+};
+
+export const DEFAULT_PLATFORM_STYLE_NAME = '腾讯蓝平台风';
+
 /** 不属于上面这些取值时返回空串（表示「默认风格 / 不指定」）。 */
 export function normalizeReportStyle(value: unknown): ReportStyleId | '' {
   if (typeof value !== 'string') return '';
@@ -23,4 +36,9 @@ export function reportStyleLabel(style: string, locale: ReportStyleLocale = 'en'
   const item = REPORT_STYLES.find((entry) => entry.id === style);
   if (!item) return style;
   return locale === 'zh' ? item.labelZh : item.label;
+}
+
+export function reportStylePlatformName(style: string): string {
+  const normalized = normalizeReportStyle(style);
+  return normalized ? PLATFORM_STYLE_NAMES[normalized] : DEFAULT_PLATFORM_STYLE_NAME;
 }

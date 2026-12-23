@@ -34,6 +34,8 @@ export class DomeryApiError extends Error {
 export interface NewConversationParams {
   content: string;
   conversation_id?: string;
+  repo_info?: { type: 'table_repo' | 'table_knowledge'; values: string[] }[];
+  tool_info?: Record<string, unknown>;
 }
 
 export interface FileUploadContent {

@@ -10,7 +10,7 @@ const PROVIDER_NAME = 'ai-dashboard';
 const SKILL_NAME = 'data-report-html';
 const INVOCATION = { modelInvocable: true, userInvocable: true } as const;
 
-const DESCRIPTION = '用户要把数据报告或分析结论生成 HTML 看板 / HTML 页面，或提到将结论做成 html、预览或定位已生成的 HTML 产物时使用：按「准备结论 → html_dashboard_generate → html_dashboard_poll → html_dashboard_fetch_artifact」执行。本技能只做结论转 HTML，不负责查数、分析、PPT 或插画报告。';
+const DESCRIPTION = '用户要把数据报告或分析结论生成动态 HTML 看板 / HTML 页面，或提到将结论做成动态看板、预览或定位已生成的 HTML 产物时使用：按「准备结论 → html_dashboard_generate → html_dashboard_poll → html_dashboard_fetch_artifact」执行。本技能只做结论转动态 HTML 看板，不负责查数、分析、PPT 或插画报告。';
 
 const CANDIDATES: SkillCandidate[] = [{
   name: SKILL_NAME,
@@ -22,35 +22,38 @@ const CANDIDATES: SkillCandidate[] = [{
   locator: SKILL_NAME,
 }];
 
-const BODY = `# 数据报告结论生成 HTML
+const BODY = `# 数据报告结论生成动态 HTML 看板
 
-本技能只做一件事：把**已有的数据报告 / 分析结论**转成 HTML 页面（看板）。插件另外提供数据平台语义库、知识项与数据连接的管理工具（semantic_repo_* / knowledge_item_list / data_connection_* / data_database_list / data_table_list），不在本技能范围内。本技能不负责查数据、做分析、选择知识库，也不生成 PPT / 插画报告，不提供分析产物文件下载。
+本技能只做一件事：把**已有的数据报告 / 分析结论**转成动态 HTML 看板。插件另外提供数据平台语义库、知识项与数据连接的管理工具（semantic_repo_* / knowledge_item_list / data_connection_* / data_database_list / data_table_list），不在本技能范围内。本技能不负责查数据、做分析，也不生成 PPT / 插画报告，不提供分析产物文件下载。
 
 ## 报告样式
 
-聊天输入框工具行里的「报告样式」选择器提供：科技蓝风、学术报告风、黑金商务风、数据看板风、漫画风、象牙白商务风、赛博朋克风（默认不指定）。用户选中后，插件会把它拼进 \`html_dashboard_generate\` 发给数据平台的指令里（如「请使用「科技蓝风」生成 HTML 看板」）；你不需要自己再拼，也不要在 \`conclusion\` 里改写样式。
+聊天输入框工具行里的「报告样式」选择器提供：科技蓝风、学术报告风、黑金商务风、数据看板风、漫画风、象牙白商务风、赛博朋克风（默认不指定）。用户选中后，插件会把它拼进 \`html_dashboard_generate\` 发给数据平台的指令里（如「请使用「科技蓝风」生成动态HTML看板」）；你不需要自己再拼，也不要在 \`conclusion\` 里改写样式。
+
+聊天框下方的「知识库」选择器用于选择问数和生成动态 HTML 看板时使用的语义库。选中结果保存在当前会话；调用 \`html_dashboard_generate\` 时插件会自动把它作为 \`repo_info\` 传给数据平台。你不需要重复传知识库，也可用 \`repo_id\` 显式覆盖。
 
 ## 工作流
 
 ### 1. 准备结论
 \`html_dashboard_generate\` 的 \`conclusion\` 必须是用户提供或上游分析工具给出的结论正文（Markdown 或纯文本）。保留原意、关键数字、口径和表格结构，不要自行改写数据或编造结论。
 
-如果用户只给了问题、没有给出结论：说明本插件只负责把结论转成 HTML，请用户提供数据报告结论；或者先使用可用的数据分析工具得出结论文本，再调用本插件。
+如果用户只给了问题、没有给出结论：先使用可用的数据分析工具按所选知识库得出结论文本，再调用本插件；没有可用分析工具时再请用户提供数据报告结论。
 
-### 2. 发起 HTML 生成
+### 2. 发起动态 HTML 看板生成
 调用 \`html_dashboard_generate\`：
 
 - \`conclusion\`：数据报告结论正文（必填）。
 - \`conversation_id\`：可选。如果结论来自数据平台上的某个会话，传入可以在原会话中继续。
+- \`repo_id\`：可选。覆盖聊天框下方知识库选择器选中的语义库。
 
-工具会在结论末尾追加「请使用这个结论生成html，并将产物的详细路径写到结论中」并调用 \`new\`；DSH 界面为英文时自动追加英文指令。返回 \`conversation_id\`、\`message_id\` 和平台链接：
+工具会在结论末尾追加「请使用这个结论生成动态HTML看板，并将产物的详细路径写到结论中」并调用 \`new\`，同时传 \`tool_info\`（html-dashboard）和当前选中的知识库 \`repo_info\`；DSH 界面为英文时自动追加英文指令。返回 \`conversation_id\`、\`message_id\` 和平台链接：
 
 \`\`\`
 ${PLATFORM_URL_PREFIX}<conversation_id>
 \`\`\`
 
 ### 3. 等待生成
-调用 \`html_dashboard_poll\`，传入 \`conversation_id\` 和 \`html_dashboard_generate\` 返回的 \`message_id\`。工具会按配置的间隔轮询，直到对应的 system 消息 \`status == 0\`。HTML 生成可能需要几分钟；返回 \`pending\` 或 \`timeout\` 时再次调用 \`html_dashboard_poll\` 继续等待。
+调用 \`html_dashboard_poll\`，传入 \`conversation_id\` 和 \`html_dashboard_generate\` 返回的 \`message_id\`。工具会按配置的间隔轮询，直到对应的 system 消息 \`status == 0\`。动态 HTML 看板生成可能需要几分钟；返回 \`pending\` 或 \`timeout\` 时再次调用 \`html_dashboard_poll\` 继续等待。
 
 ### 4. 定位 HTML 产物
 调用 \`html_dashboard_fetch_artifact\`，传入：
@@ -62,9 +65,9 @@ ${PLATFORM_URL_PREFIX}<conversation_id>
 工具会在内部调用数据平台的会话产物接口，按结论中的路径找到 HTML 文件，返回产物卡片和数据平台查看链接。不会下载文件；不要调用 \`present\`，也不要向用户提供 fileUrl 或下载链接。
 
 ### 5. 交付
-简洁展示 \`html_dashboard_poll\` 返回的结论要点，并把用户引导到数据平台查看/编辑 HTML。用户在 DSH 里也可以通过产物卡片或产物列表里的「预览」在右侧栏打开 HTML。
+简洁展示 \`html_dashboard_poll\` 返回的结论要点，并把用户引导到数据平台查看/编辑动态 HTML 看板。用户在 DSH 里也可以通过产物卡片或产物列表里的「预览」在右侧栏打开。
 
-不要跳过 \`html_dashboard_fetch_artifact\` 就直接结束；生成是异步的，必须先等 \`html_dashboard_poll\` 完成。不要把结论当普通回答发出去而不生成 HTML，除非用户明确只要文字结论。
+不要跳过 \`html_dashboard_fetch_artifact\` 就直接结束；生成是异步的，必须先等 \`html_dashboard_poll\` 完成。不要把结论当普通回答发出去而不生成动态 HTML 看板，除非用户明确只要文字结论。
 
 ## 登录
 

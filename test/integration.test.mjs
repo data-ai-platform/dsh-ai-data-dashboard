@@ -122,6 +122,9 @@ test('apply: 22 工具 + 1 SkillProvider + 1 系统提示段落，覆盖资产�
   assert.match(prompt, /knowledge_item_list/);
   assert.match(prompt, /knowledge_item_create/);
   assert.match(prompt, /知识项以语义库为维度管理/);
+  assert.match(prompt, /动态 HTML 看板/);
+  assert.match(prompt, /tool_info/);
+  assert.match(prompt, /知识库/);
   for (const removed of [
     'list_repos', 'make_ppt', 'make_illustration_report', 'workspace_files', 'US Equity', 'data-analysis',
   ]) {
@@ -228,6 +231,7 @@ test('OAuth 回调在 WebServer 路由认证前被拦截；注册 HTML 与数据
   assert.ok(state.fetchRoutes.some((route) => route.path === '/api/ai-dashboard/locale'));
   assert.ok(state.fetchRoutes.some((route) => route.path === '/api/ai-dashboard/artifact/html'));
   assert.ok(state.fetchRoutes.some((route) => route.path === '/api/ai-dashboard/artifacts'));
+  assert.ok(state.fetchRoutes.some((route) => route.path === '/api/ai-dashboard/knowledge-base'));
   for (const path of [
     '/api/ai-dashboard/skills/repos',
     '/api/ai-dashboard/skills/repo',
@@ -318,4 +322,35 @@ test('风格路由：POST /api/ai-dashboard/style 校验并保存当前报告风
 
   const invalid = await post({ style: 'style-unknown' });
   assert.deepEqual(await invalid.json(), { style: '' });
+});
+
+test('知识库路由：按 sessionId 保存和读取当前会话选择的知识库', async () => {
+  const { ctx, state } = fakeContextWithWebServices();
+  apply(ctx, config);
+  const route = state.fetchRoutes.find((item) => item.path === '/api/ai-dashboard/knowledge-base');
+  assert.ok(route);
+  assert.deepEqual(route.methods, ['GET', 'POST']);
+
+  const get = (sessionId) => route.fetch(new Request(
+    `http://127.0.0.1:63164/api/ai-dashboard/knowledge-base?sessionId=${encodeURIComponent(sessionId)}`,
+  ));
+  const post = (body) => route.fetch(new Request('http://127.0.0.1:63164/api/ai-dashboard/knowledge-base', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  }));
+
+  assert.deepEqual(await (await get('s-1')).json(), { repoId: '' });
+  let response = await post({ sessionId: 's-1', repoId: 'repo-1' });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { repoId: 'repo-1' });
+  assert.deepEqual(await (await get('s-1')).json(), { repoId: 'repo-1' });
+  assert.deepEqual(await (await get('s-2')).json(), { repoId: '' });
+
+  response = await post({ sessionId: 's-1', repoId: '' });
+  assert.deepEqual(await response.json(), { repoId: '' });
+  assert.deepEqual(await (await get('s-1')).json(), { repoId: '' });
+
+  response = await post({ repoId: 'repo-1' });
+  assert.equal(response.status, 400);
 });

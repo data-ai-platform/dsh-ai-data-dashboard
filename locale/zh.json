@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "AI 数据看板",
-    "description": "管理数据平台语义库、知识项与数据连接，并把分析结论生成 HTML 看板，支持在 DSH 内预览。",
+    "description": "管理数据平台语义库、知识项与数据连接，并把分析结论生成动态 HTML 看板，支持在 DSH 内预览。",
     "detail": "docs/DETAIL.zh.md"
   },
   "messages": {
@@ -68,7 +68,7 @@
     "loginApiInvalidAction": "无效的登录操作。",
     "loginApiFailed": "无法发起登录，请稍后重试。",
     "loginPromptTitle": "登录账号",
-    "loginPromptBody": "这个插件需要登录数据平台账号才能管理语义库、知识项与数据连接，并把结论生成 HTML 看板。点下面的「登录」完成授权，token 会自动保存。",
+    "loginPromptBody": "这个插件需要登录数据平台账号才能管理语义库、知识项与数据连接，并把结论生成动态 HTML 看板。点下面的「登录」完成授权，token 会自动保存。",
     "loginLater": "稍后",
     "artifactOpenInPlatform": "查看/编辑",
     "panelLabel": "AI 数据看板",
@@ -258,6 +258,11 @@
     "connExplorerNeedRepo": "请先创建或选择一个「我的」语义库",
     "connExplorerTargetRepo": "创建到语义库",
     "connExplorerCreate": "一键创建知识项（{count}）",
-    "connExplorerNeedTables": "请至少选择一张表"
+    "connExplorerNeedTables": "请至少选择一张表",
+    "kbLabel": "知识库",
+    "kbNone": "不使用知识库",
+    "kbLoading": "知识库加载中…",
+    "kbLoadError": "知识库加载失败",
+    "kbSelectHint": "选择问数和生成动态 HTML 看板使用的知识库"
   }
 }

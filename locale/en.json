@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "AI Data Dashboard",
-    "description": "Manage semantic libraries, knowledge items, and data connections on the data platform, and turn analysis conclusions into HTML dashboards with in-DSH preview.",
+    "description": "Manage semantic libraries, knowledge items, and data connections on the data platform, and turn analysis conclusions into dynamic HTML dashboards with in-DSH preview.",
     "detail": "docs/DETAIL.md"
   },
   "messages": {
@@ -68,7 +68,7 @@
     "loginApiInvalidAction": "Invalid sign-in operation.",
     "loginApiFailed": "Could not start signing in; try again.",
     "loginPromptTitle": "Sign in to your account",
-    "loginPromptBody": "This plugin needs your data platform account to manage semantic libraries, knowledge items, and connections, and to turn conclusions into HTML dashboards. Use “Sign in” below; the token is saved automatically.",
+    "loginPromptBody": "This plugin needs your data platform account to manage semantic libraries, knowledge items, and connections, and to turn conclusions into dynamic HTML dashboards. Use “Sign in” below; the token is saved automatically.",
     "loginLater": "Later",
     "artifactOpenInPlatform": "View / edit",
     "panelLabel": "AI Data Dashboard",
@@ -258,6 +258,11 @@
     "connExplorerNeedRepo": "Create or select a personal semantic library first",
     "connExplorerTargetRepo": "Create in semantic library",
     "connExplorerCreate": "Create knowledge items ({count})",
-    "connExplorerNeedTables": "Select at least one table"
+    "connExplorerNeedTables": "Select at least one table",
+    "kbLabel": "Knowledge",
+    "kbNone": "No knowledge base",
+    "kbLoading": "Loading knowledge bases…",
+    "kbLoadError": "Failed to load knowledge bases",
+    "kbSelectHint": "Choose the knowledge base for data questions and dynamic HTML dashboards"
   }
 }
