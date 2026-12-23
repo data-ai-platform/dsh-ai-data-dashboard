@@ -1734,6 +1734,322 @@ function KnowledgeUploadDialog({
   );
 }
 
+function ConnectionExplorer({
+  t,
+  connection,
+  onGoRepos,
+  onCreated,
+}: {
+  t: Translate;
+  connection: DataConnection;
+  onGoRepos: () => void;
+  onCreated: () => void;
+}) {
+  const [databases, setDatabases] = useState<{ items: DatabaseNode[]; loading: boolean; error: string }>({
+    items: [], loading: false, error: '',
+  });
+  const [dbId, setDbId] = useState('');
+  const [tables, setTables] = useState<{ items: TableNode[]; loading: boolean; error: string }>({
+    items: [], loading: false, error: '',
+  });
+  const [selectedTableIds, setSelectedTableIds] = useState<string[]>([]);
+  const [fieldTableKey, setFieldTableKey] = useState('');
+  const [tableKeyword, setTableKeyword] = useState('');
+  const [repos, setRepos] = useState<{ items: SemanticRepo[]; loading: boolean; error: string }>({
+    items: [], loading: false, error: '',
+  });
+  const [repoId, setRepoId] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [result, setResult] = useState<DatasourceRegisterResult>();
+  const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setDatabases((current) => ({ ...current, loading: true, error: '' }));
+    void skillsQuery<unknown>('databases', {
+      connectionId: connection.connectionId,
+      pageNo: 1,
+      pageSize: 200,
+    }, controller.signal)
+      .then((raw) => {
+        if (controller.signal.aborted) return;
+        const items = normalizeDatabaseList(raw).items;
+        setDatabases({ items, loading: false, error: '' });
+        setDbId((current) => (
+          current && items.some((node) => node.key === current)
+            ? current
+            : (items[0]?.key ?? '')
+        ));
+      })
+      .catch((reason) => {
+        if (controller.signal.aborted) return;
+        setDatabases((current) => ({ ...current, loading: false, error: errorMessage(reason) }));
+      });
+    return () => controller.abort();
+  }, [connection.connectionId, reload]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setRepos((current) => ({ ...current, loading: true, error: '' }));
+    void skillsQuery<unknown>('repos', {
+      repoType: 'user',
+      pageNo: 1,
+      pageSize: 500,
+    }, controller.signal)
+      .then((raw) => {
+        if (controller.signal.aborted) return;
+        const items = normalizeRepoList(raw).items;
+        setRepos({ items, loading: false, error: '' });
+        setRepoId((current) => (
+          current && items.some((repo) => repo.repoId === current)
+            ? current
+            : (items[0]?.repoId ?? '')
+        ));
+      })
+      .catch((reason) => {
+        if (controller.signal.aborted) return;
+        setRepos((current) => ({ ...current, loading: false, error: errorMessage(reason) }));
+      });
+    return () => controller.abort();
+  }, [reload]);
+
+  const selectedDb = databases.items.find((node) => node.key === dbId);
+
+  useEffect(() => {
+    if (!selectedDb) {
+      setTables({ items: [], loading: false, error: '' });
+      setSelectedTableIds([]);
+      setFieldTableKey('');
+      return undefined;
+    }
+    const controller = new AbortController();
+    setTables((current) => ({ ...current, loading: true, error: '' }));
+    setSelectedTableIds([]);
+    setFieldTableKey('');
+    void skillsQuery<unknown>('tables', {
+      connectionId: connection.connectionId,
+      ...(selectedDb.path.length > 0 ? { parentPath: JSON.stringify(selectedDb.path) } : {}),
+      pageNo: 1,
+      pageSize: 200,
+    }, controller.signal)
+      .then((raw) => {
+        if (controller.signal.aborted) return;
+        setTables({ items: normalizeTableList(raw).items, loading: false, error: '' });
+      })
+      .catch((reason) => {
+        if (controller.signal.aborted) return;
+        setTables((current) => ({ ...current, loading: false, error: errorMessage(reason) }));
+      });
+    return () => controller.abort();
+  }, [connection.connectionId, dbId, reload]);
+
+  function toggleTable(tableName: string) {
+    setSelectedTableIds((current) => (
+      current.includes(tableName)
+        ? current.filter((entry) => entry !== tableName)
+        : [...current, tableName]
+    ));
+  }
+
+  async function createItems() {
+    if (!repoId) {
+      setError(t('connExplorerNeedRepo'));
+      return;
+    }
+    if (selectedTableIds.length === 0) {
+      setError(t('connExplorerNeedTables'));
+      return;
+    }
+    setBusy(true);
+    setError('');
+    setResult(undefined);
+    try {
+      const raw = await skillsRequest<unknown>('knowledge-item-register', {
+        method: 'POST',
+        body: {
+          repoId,
+          connectionId: connection.connectionId,
+          tables: selectedTableIds.map((tableId) => ({ tableId })),
+        },
+      });
+      const summary = normalizeDatasourceRegisterResult(raw);
+      setResult(summary);
+      if (summary.failCount === 0) setSelectedTableIds([]);
+      onCreated();
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const filteredTables = tableKeyword.trim()
+    ? tables.items.filter((table) => (
+      `${table.tableName} ${table.comment}`.toLowerCase().includes(tableKeyword.trim().toLowerCase())
+    ))
+    : tables.items;
+
+  return (
+    <div style={{ ...styles.card, marginTop: -4, marginBottom: 12 }}>
+      <div style={styles.between}>
+        <div>
+          <strong style={{ fontSize: 13.5 }}>{t('connExplorerTitle')}</strong>
+          <div style={{ ...styles.hint, marginTop: 3 }}>
+            {t('connExplorerConnection', { name: connection.name })}
+          </div>
+        </div>
+        <button
+          type="button"
+          style={styles.outlineButton}
+          disabled={databases.loading || tables.loading || repos.loading}
+          onClick={() => setReload((value) => value + 1)}
+        >
+          {databases.loading || tables.loading ? t('commonLoading') : t('commonRefresh')}
+        </button>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(160px, 1fr) minmax(160px, 1fr)', gap: 10, marginTop: 10 }}>
+        <Field label={t('connExplorerDatabase')}>
+          <select
+            style={styles.select}
+            value={dbId}
+            disabled={databases.loading || databases.items.length === 0}
+            onChange={(event) => setDbId(event.target.value)}
+          >
+            {databases.items.length === 0 && <option value="">{t('knowledgeRegisterSelectDatabase')}</option>}
+            {databases.items.map((node) => (
+              <option key={node.key} value={node.key}>{node.name}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label={t('connExplorerTableSearch')}>
+          <input
+            style={styles.input}
+            value={tableKeyword}
+            onChange={(event) => setTableKeyword(event.target.value)}
+          />
+        </Field>
+      </div>
+      {databases.error && <div role="alert" style={{ ...styles.errorBox, marginBottom: 10 }}>{databases.error}</div>}
+      {tables.error && <div role="alert" style={{ ...styles.errorBox, marginBottom: 10 }}>{tables.error}</div>}
+      {!tables.loading && !tables.error && filteredTables.length === 0 && (
+        <div style={{ ...styles.hint, marginBottom: 10 }}>{t('connExplorerTablesEmpty')}</div>
+      )}
+      {filteredTables.length > 0 && (
+        <div style={{ border: `1px solid ${colors.border}`, borderRadius: 8, overflow: 'hidden', maxHeight: 320, overflowY: 'auto' }}>
+          {filteredTables.map((table) => {
+            const checked = selectedTableIds.includes(table.tableName);
+            const showFields = fieldTableKey === table.key;
+            return (
+              <div key={table.key} style={{ borderBottom: `1px solid ${colors.border}` }}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '7px 10px', fontSize: 12.5 }}>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleTable(table.tableName)}
+                    style={{ marginTop: 3 }}
+                  />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <span style={{ ...styles.mono, fontWeight: 500 }}>{table.tableName}</span>
+                    {table.type && <span style={{ ...styles.badge, marginInlineStart: 6 }}>{table.type}</span>}
+                    {table.comment && (
+                      <span style={{ display: 'block', color: colors.muted, wordBreak: 'break-word' }}>{table.comment}</span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    style={styles.outlineButton}
+                    onClick={() => setFieldTableKey(showFields ? '' : table.key)}
+                  >
+                    {showFields ? t('commonClose') : t('connExplorerFields')}
+                  </button>
+                </div>
+                {showFields && (
+                  <div style={{ padding: '0 10px 9px 34px' }}>
+                    {table.fields.length === 0 ? (
+                      <div style={styles.hint}>{t('connExplorerFieldsEmpty')}</div>
+                    ) : (
+                      <div style={{ border: `1px solid ${colors.border}`, borderRadius: 6, overflow: 'hidden' }}>
+                        {table.fields.map((field, index) => (
+                          <div
+                            key={`${field.name}:${index}`}
+                            style={{
+                              display: 'grid',
+                              gridTemplateColumns: 'minmax(100px, 1fr) 90px minmax(120px, 1.4fr)',
+                              gap: 8,
+                              padding: '4px 8px',
+                              borderBottom: index < table.fields.length - 1 ? `1px solid ${colors.border}` : 'none',
+                              fontSize: 12,
+                            }}
+                          >
+                            <span style={styles.mono}>{field.name}</span>
+                            <span>{field.type || '—'}</span>
+                            <span style={{ color: colors.muted }}>{field.description || '—'}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <div style={{ marginTop: 8, ...styles.hint }}>
+        {t('connExplorerSelectedCount', { count: selectedTableIds.length })}
+      </div>
+      {repos.error && <div role="alert" style={{ ...styles.errorBox, marginTop: 10 }}>{repos.error}</div>}
+      {!repos.loading && !repos.error && repos.items.length === 0 && (
+        <div style={{ ...styles.empty, marginTop: 10 }}>
+          <div>{t('connExplorerNeedRepo')}</div>
+          <button type="button" style={{ ...styles.primaryButton, marginTop: 10 }} onClick={onGoRepos}>
+            {t('knowledgeGoRepos')}
+          </button>
+        </div>
+      )}
+      {repos.items.length > 0 && (
+        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, flexWrap: 'wrap', marginTop: 12 }}>
+          <label style={{ display: 'grid', gap: 4, flex: '1 1 220px', fontSize: 12.5 }}>
+            <span style={{ color: colors.muted }}>{t('connExplorerTargetRepo')}</span>
+            <select style={styles.select} value={repoId} onChange={(event) => setRepoId(event.target.value)}>
+              {repos.items.map((repo) => (
+                <option key={repo.repoId} value={repo.repoId}>{repo.name}</option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            style={styles.primaryButton}
+            disabled={busy || !repoId || selectedTableIds.length === 0}
+            onClick={() => { void createItems(); }}
+          >
+            {busy ? t('commonSaving') : t('connExplorerCreate', { count: selectedTableIds.length })}
+          </button>
+        </div>
+      )}
+      {error && <div role="alert" style={{ ...styles.errorBox, marginTop: 10 }}>{error}</div>}
+      {result && (
+        <div style={{ marginTop: 10 }}>
+          <div style={{ fontSize: 12.5, color: result.failCount > 0 ? colors.error : colors.success }}>
+            {t('knowledgeRegisterResultSummary', {
+              success: result.successCount,
+              fail: result.failCount,
+            })}
+          </div>
+          {result.failList.length > 0 && (
+            <div style={{ ...styles.errorBox, marginTop: 8 }}>
+              {result.failList.map((item) => (
+                <div key={item.tableId}>{item.tableId || '—'}：{item.errorMsg || '—'}</div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ConfirmDialog({
   t,
   title,
@@ -1805,6 +2121,7 @@ export function SkillsPanel({
   const [connKeywordInput, setConnKeywordInput] = useState('');
   const [connKeyword, setConnKeyword] = useState('');
   const [connTest, setConnTest] = useState<Record<string, { loading?: boolean; result?: VerifyResult; error?: string }>>({});
+  const [expandedConnectionId, setExpandedConnectionId] = useState('');
 
   const [knowledgeLibs, setKnowledgeLibs] = useState<{
     items: SemanticRepo[]; loading: boolean; error: string;
@@ -2225,12 +2542,30 @@ export function SkillsPanel({
         )}
         {connections.items.map((conn) => {
           const test = connTest[conn.connectionId];
+          const expanded = expandedConnectionId === conn.connectionId;
           return (
-            <div key={conn.connectionId} style={styles.itemCard}>
+            <div key={conn.connectionId}>
+              <div style={styles.itemCard}>
               <div style={styles.between}>
                 <div style={{ minWidth: 0 }}>
                   <div style={styles.row}>
-                    <strong style={{ fontSize: 14, wordBreak: 'break-word' }}>{conn.name}</strong>
+                    <button
+                      type="button"
+                      style={{
+                        ...styles.outlineButton,
+                        border: 'none',
+                        padding: 0,
+                        fontFamily: 'inherit',
+                        fontSize: 14,
+                        fontWeight: 600,
+                        lineHeight: '21px',
+                        whiteSpace: 'normal',
+                        textAlign: 'start',
+                      }}
+                      onClick={() => setExpandedConnectionId(expanded ? '' : conn.connectionId)}
+                    >
+                      {conn.name}
+                    </button>
                     {conn.engineCode && <span style={styles.badge}>{conn.engineCode}</span>}
                     {conn.authType && <span style={styles.badge}>{conn.authType}</span>}
                     {conn.hasPassword && <span style={styles.badge}>{t('connSecretBadge')}</span>}
@@ -2242,6 +2577,13 @@ export function SkillsPanel({
                   </div>
                 </div>
                 <div style={styles.actions}>
+                  <button
+                    type="button"
+                    style={styles.outlineButton}
+                    onClick={() => setExpandedConnectionId(expanded ? '' : conn.connectionId)}
+                  >
+                    {expanded ? t('connExplorerCollapse') : t('connExplorerExpand')}
+                  </button>
                   <button type="button" style={styles.outlineButton} onClick={() => { void openConnectionDetail(conn); }}>
                     {t('commonDetail')}
                   </button>
@@ -2273,6 +2615,15 @@ export function SkillsPanel({
                 </div>
               )}
               {test?.error && <div style={{ marginTop: 8, fontSize: 12, color: colors.error }}>{test.error}</div>}
+              </div>
+              {expanded && (
+                <ConnectionExplorer
+                  t={t}
+                  connection={conn}
+                  onGoRepos={() => onSectionChange?.('repos')}
+                  onCreated={() => setKnowledgeReload((value) => value + 1)}
+                />
+              )}
             </div>
           );
         })}

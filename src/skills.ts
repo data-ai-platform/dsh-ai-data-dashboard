@@ -110,6 +110,7 @@ export interface TableNode {
   path: string[];
   type: string;
   comment: string;
+  fields: KnowledgeItemField[];
   raw: Record<string, unknown>;
 }
 
@@ -604,6 +605,9 @@ export function normalizeTable(raw: unknown): TableNode {
     path,
     type: firstString(node, ['tableType', 'type', 'nodeType', 'objectType']),
     comment: firstString(node, ['comment', 'description', 'remark', 'tableComment']),
+    fields: asArray(node.fields ?? node.columns ?? node.columnList ?? node.column_list ?? node.columnInfo)
+      .map(normalizeKnowledgeField)
+      .filter((field) => field.name !== '未命名字段' || field.type !== '' || field.description !== ''),
     raw: node,
   };
 }

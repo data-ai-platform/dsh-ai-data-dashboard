@@ -244,6 +244,20 @@
     "knowledgeUploadNameHint": "Defaults to the file name",
     "knowledgeUploadDescLabel": "Description",
     "knowledgeUploadSubmit": "Upload and create",
-    "knowledgeUploadedNotice": "Uploaded file and created knowledge item “{name}”"
+    "knowledgeUploadedNotice": "Uploaded file and created knowledge item “{name}”",
+    "connExplorerExpand": "View tables",
+    "connExplorerCollapse": "Collapse",
+    "connExplorerTitle": "Databases and tables",
+    "connExplorerConnection": "Connection: {name}",
+    "connExplorerDatabase": "Database",
+    "connExplorerTableSearch": "Search tables",
+    "connExplorerTablesEmpty": "No tables returned",
+    "connExplorerFields": "Fields",
+    "connExplorerFieldsEmpty": "The current OpenAPI does not return field details for this table",
+    "connExplorerSelectedCount": "{count} tables selected",
+    "connExplorerNeedRepo": "Create or select a personal semantic library first",
+    "connExplorerTargetRepo": "Create in semantic library",
+    "connExplorerCreate": "Create knowledge items ({count})",
+    "connExplorerNeedTables": "Select at least one table"
   }
 }

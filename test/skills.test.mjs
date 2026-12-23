@@ -198,13 +198,19 @@ test('normalizeDatabaseList / normalizeTableList：path 与分页字段', () => 
   const tables = normalizeTableList({
     code: 0,
     data: { list: [
-      { tableName: 'orders', tableType: 'TABLE', tableComment: '订单表', path: ['sales_db'] },
+      { tableName: 'orders', tableType: 'TABLE', tableComment: '订单表', path: ['sales_db'], fields: [
+        { colName: 'order_id', colType: 'BIGINT', comment: '订单 ID' },
+      ] },
       { name: 'order_view', type: 'VIEW', id: 'v-1' },
     ] },
   });
   assert.deepEqual(tables.items.map((table) => table.tableName), ['orders', 'order_view']);
   assert.equal(tables.items[0].comment, '订单表');
   assert.deepEqual(tables.items[0].path, ['sales_db']);
+  assert.deepEqual(tables.items[0].fields, [
+    { name: 'order_id', type: 'BIGINT', description: '订单 ID' },
+  ]);
+  assert.deepEqual(tables.items[1].fields, []);
   assert.equal(tables.items[1].key, 'v-1');
 });
 

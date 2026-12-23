@@ -205,6 +205,8 @@ test('数据资产管理界面：四个页签、双语 CRUD 文案与 Skills 路
       'knowledgeFieldName', 'knowledgeFieldType', 'knowledgeFieldDescription',
       'knowledgeRegisterButton', 'knowledgeUploadButton', 'knowledgeRegisterTitle', 'knowledgeUploadTitle',
       'knowledgeRegisterResultSummary', 'knowledgeUploadedNotice',
+      'connExplorerExpand', 'connExplorerCollapse', 'connExplorerFields',
+      'connExplorerFieldsEmpty', 'connExplorerCreate', 'connExplorerTargetRepo',
       'paginationPrev', 'paginationNext', 'commonDelete', 'commonSave',
     ]) {
       assert.equal(typeof messages[key], 'string', `${locale}.${key}`);
@@ -226,6 +228,8 @@ test('数据资产管理界面：四个页签、双语 CRUD 文案与 Skills 路
   assert.match(client, /knowledgeDetail\.fields\.map/, '知识项详情应展示字段信息');
   assert.match(client, /builtParams\[field\.key\] = value;/, '连接参数必须保留非 INT 字符串字段');
   assert.match(client, /validationFieldPattern/);
+  assert.match(client, /function ConnectionExplorer/);
+  assert.match(client, /function KnowledgeRegisterDialog/);
   assert.match(client, /\/api\/ai-dashboard\/skills\//);
   const host = readFileSync(join(root, 'src/index.ts'), 'utf8')
     + readFileSync(join(root, 'src/skills-tools.ts'), 'utf8');

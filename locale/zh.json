@@ -244,6 +244,20 @@
     "knowledgeUploadNameHint": "不填时默认使用文件名",
     "knowledgeUploadDescLabel": "描述",
     "knowledgeUploadSubmit": "上传并创建",
-    "knowledgeUploadedNotice": "已上传文件并创建知识项「{name}」"
+    "knowledgeUploadedNotice": "已上传文件并创建知识项「{name}」",
+    "connExplorerExpand": "查看表",
+    "connExplorerCollapse": "收起",
+    "connExplorerTitle": "数据库与表",
+    "connExplorerConnection": "数据连接：{name}",
+    "connExplorerDatabase": "数据库",
+    "connExplorerTableSearch": "搜索表名",
+    "connExplorerTablesEmpty": "没有返回表",
+    "connExplorerFields": "字段",
+    "connExplorerFieldsEmpty": "当前开放接口未返回该表的字段信息",
+    "connExplorerSelectedCount": "已选 {count} 张表",
+    "connExplorerNeedRepo": "请先创建或选择一个「我的」语义库",
+    "connExplorerTargetRepo": "创建到语义库",
+    "connExplorerCreate": "一键创建知识项（{count}）",
+    "connExplorerNeedTables": "请至少选择一张表"
   }
 }

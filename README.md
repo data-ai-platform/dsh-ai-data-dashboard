@@ -8,6 +8,7 @@
 
 - **语义库**：列表（支持 `repoType` 筛选与分页，类型只保留全部 / 我的 / 数据广场）、详情、新建、编辑名称/描述、删除（软删）。其中**数据广场语义库为只读**，不显示编辑/删除，只支持查看详情与知识项；我的语义库支持完整 CRUD。对应 OpenAPI action：`semantic_repo_list` / `semantic_repo_detail` / `semantic_repo_create` / `semantic_repo_update` / `semantic_repo_delete`。
 - **数据连接**：列表（名称关键字）、详情、新建、编辑、删除、测试连通性。新建/编辑表单会读取 `data_connection_engines` 返回的引擎与字段描述，动态渲染连接参数；引擎列表不可用时支持手动填写 `engineCode` 和 JSON 参数。编辑时默认不修改 `params`，避免误覆盖已保存的密钥；可显式勾选「修改连接参数」。对应 action：`data_connection_engines` / `data_connection_list` / `data_connection_detail` / `data_connection_create` / `data_connection_update` / `data_connection_delete` / `data_connection_verify`。
+  - **展开连接查看表并一键创建**：点击连接名称或「查看表」展开数据库/表列表，可搜索表、勾选多张表、选择「我的」语义库后一键创建知识项（`datasource_register`）。每张表提供「字段」入口：平台表节点带 `fields` / `columns` 时会展示字段名、类型和描述；当前开放接口的 `data_table_list` 不返回列信息，因此通常无法获取字段，界面会给出明确提示。
 - **知识项**：**以语义库为维度管理**。选择语义库后查看其知识项（名称、itemId、描述），支持关键字过滤与「详情」弹窗；详情中展示字段名称、类型和描述。知识项不按数据连接分组。语义库列表中的每个库也提供「知识项」快捷入口。
   - **创建知识项**：支持两种方式——「从数据连接添加」选择已有连接、数据库和表，调用 `datasource_register` 批量创建知识项；「上传文件」调用 multipart `file_upload` 上传文件创建非结构化知识项（单次 ≤ 25MB，支持 md/csv/txt/docx/pdf/ppt/pptx/图片/代码等）。
   - **读取**：使用 `repo_list` 并传 `need_item_detail=true` 返回各语义库的 `items` / `fields`；开放文档没有通用知识项更新/删除 action。
