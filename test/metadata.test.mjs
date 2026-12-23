@@ -24,6 +24,7 @@ test('插件介绍：locale meta、详情文档与动图齐全', () => {
     'data_connection_engines', 'data_connection_list', 'data_connection_detail', 'data_connection_create', 'data_connection_update', 'data_connection_delete', 'data_connection_verify',
     'data_database_list', 'data_table_list',
     'knowledge_item_list',
+    'knowledge_item_create',
   ]);
   assert.deepEqual(manifest.dshx.contributes.skills, ['data-report-html']);
 
@@ -202,6 +203,8 @@ test('数据资产管理界面：四个页签、双语 CRUD 文案与 Skills 路
       'knowledgeTitle', 'knowledgeLibraryLabel', 'knowledgeItemsTitle', 'knowledgeEmpty', 'repoViewItems',
       'knowledgeDetailTitle', 'knowledgeFieldsTitle', 'knowledgeFieldsEmpty',
       'knowledgeFieldName', 'knowledgeFieldType', 'knowledgeFieldDescription',
+      'knowledgeRegisterButton', 'knowledgeUploadButton', 'knowledgeRegisterTitle', 'knowledgeUploadTitle',
+      'knowledgeRegisterResultSummary', 'knowledgeUploadedNotice',
       'paginationPrev', 'paginationNext', 'commonDelete', 'commonSave',
     ]) {
       assert.equal(typeof messages[key], 'string', `${locale}.${key}`);
@@ -231,4 +234,5 @@ test('数据资产管理界面：四个页签、双语 CRUD 文案与 Skills 路
   assert.match(host, /name: 'data_database_list'/);
   assert.match(host, /name: 'data_table_list'/);
   assert.match(host, /name: 'knowledge_item_list'/);
+  assert.match(host, /name: 'knowledge_item_create'/);
 });

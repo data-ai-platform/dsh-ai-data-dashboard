@@ -1,6 +1,6 @@
 {
   "name": "dsh-ai-dashboard",
-  "version": "1.0.8",
+  "version": "1.1.0",
   "description": "管理数据平台语义库、知识项与数据连接，并把分析结论生成 HTML 看板，支持在 DSH 内预览。",
   "type": "module",
   "main": "lib/index.js",
@@ -63,7 +63,8 @@
         "data_connection_verify",
         "data_database_list",
         "data_table_list",
-        "knowledge_item_list"
+        "knowledge_item_list",
+        "knowledge_item_create"
       ],
       "skills": [
         "data-report-html"

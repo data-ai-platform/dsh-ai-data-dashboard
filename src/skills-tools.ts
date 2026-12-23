@@ -14,6 +14,7 @@ import {
   isDataPlazaRepoId,
   normalizeConnection,
   normalizeConnectionList,
+  normalizeDatasourceRegisterResult,
   normalizeDatabaseList,
   normalizeEngines,
   normalizeKnowledgeItemsByRepo,
@@ -853,6 +854,74 @@ export function dashboardSkillsTools(
     presentResult: presentResultMeta,
   });
 
+  const createKnowledgeItems = defineTool({
+    name: 'knowledge_item_create',
+    description: copy(
+      '从已有数据连接把表批量导入指定语义库创建知识项（内部 action=datasource_register）。repoId、connectionId、tableIds 必填；tableIds 传不含库名前缀的表名，可先用 data_database_list / data_table_list 查看。该操作非幂等、可能耗时到分钟级，失败后不要直接原样重试。',
+      'Import tables from an existing data connection into a semantic library as knowledge items (action=datasource_register). Requires repoId, connectionId, and tableIds (bare table names). Non-idempotent and may take minutes; do not blindly retry after failure.',
+    ),
+    parameters: {
+      repoId: { type: 'string', required: true, description: copy('目标语义库 ID', 'Target semantic library repoId') },
+      connectionId: {
+        oneOf: [{ type: 'string' }, { type: 'integer' }],
+        required: true,
+        description: copy('已有数据连接 ID', 'Existing data connection connectionId'),
+      },
+      tableIds: {
+        type: 'array',
+        required: true,
+        items: { type: 'string' },
+        description: copy('要导入的表名列表（不含库名前缀）', 'Table names to import (without database prefix)'),
+      },
+    },
+    output: {
+      schema: OUTPUT_SCHEMA,
+      render: (_args, value) => [{ type: 'text' as const, text: value.text }],
+      presentationMeta: (_args, value) => value.payload,
+    },
+    async execute(args, exec): Promise<ToolValue> {
+      const repoId = args.repoId.trim();
+      if (!repoId) throw new Error('knowledge_item_create: repoId 是必填参数');
+      const connectionId = asString(args.connectionId).trim();
+      if (!connectionId) throw new Error('knowledge_item_create: connectionId 是必填参数');
+      const tableIds = (args.tableIds ?? []).map((entry) => String(entry).trim()).filter(Boolean);
+      if (tableIds.length === 0) throw new Error('knowledge_item_create: tableIds 至少包含一个表名');
+      const token = await readToken(config);
+      if (!token) return noToken(config);
+      try {
+        const result = await apiFor(token, exec.signal).datasourceRegister({
+          repoId,
+          datasourceConnectionId: connectionIdParam(connectionId),
+          tables: tableIds.map((tableId) => ({ tableId })),
+        });
+        const summary = normalizeDatasourceRegisterResult(result);
+        const lines = [`知识项导入完成（repoId=${repoId}）：成功 ${summary.successCount} 张表，失败 ${summary.failCount} 张表。`];
+        if (summary.successList.length > 0) {
+          lines.push('成功：');
+          for (const item of summary.successList) {
+            lines.push(`- ${item.tableId || '未知表'} → itemId=${item.itemId || '未知'}`);
+          }
+        }
+        if (summary.failList.length > 0) {
+          lines.push('失败：');
+          for (const item of summary.failList) {
+            lines.push(`- ${item.tableId || '未知表'}：${item.errorMsg || '未知错误'}`);
+          }
+        }
+        return resultOutput(
+          'knowledge_item_create',
+          `导入知识项：成功 ${summary.successCount}，失败 ${summary.failCount}`,
+          { repoId, ...summary },
+          lines.join('\n'),
+        );
+      } catch (error) {
+        return errorOutput(error, config, 'knowledge_item_create');
+      }
+    },
+    presentCall: (args) => ({ card: 'generic', title: copy('从数据连接创建知识项', 'Create knowledge items from a connection'), kind: 'edit', rawInput: args.repoId }),
+    presentResult: presentResultMeta,
+  });
+
   return [
     listRepos,
     repoDetail,
@@ -869,6 +938,7 @@ export function dashboardSkillsTools(
     listDatabases,
     listTables,
     listKnowledgeItems,
+    createKnowledgeItems,
   ];
 }
 

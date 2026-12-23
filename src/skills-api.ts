@@ -20,6 +20,14 @@ import {
 } from './skills.ts';
 
 export const SKILLS_API_PREFIX = '/api/ai-dashboard/skills';
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+const UPLOAD_EXTENSIONS = new Set([
+  '.md', '.csv', '.txt', '.docx', '.pdf', '.ppt', '.pptx',
+  '.jpg', '.jpeg', '.png', '.svg',
+  '.js', '.ts', '.tsx', '.jsx', '.html', '.css', '.scss', '.less',
+  '.py', '.java', '.go', '.cpp', '.c', '.rs', '.rb', '.php',
+  '.json', '.xml', '.yaml', '.yml', '.toml', '.env',
+]);
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -363,6 +371,80 @@ export function createSkillsApiHandler(config: DomeryConfig) {
         if (method !== 'GET') return fail(405, 'METHOD_NOT_ALLOWED', '不支持的请求方法');
         // 开放文档没有知识项 CRUD action；这里复用只读 repo_list，按语义库返回 items。
         return dataResponse(await api.knowledgeRepoList());
+      }
+
+      if (route === 'knowledge-item-register') {
+        if (method !== 'POST') return fail(405, 'METHOD_NOT_ALLOWED', '不支持的请求方法');
+        const body = await readJsonBody(request);
+        const repoId = asString(body.repoId);
+        const connectionId = asString(body.connectionId);
+        if (!repoId) return fail(400, 'INVALID_INPUT', 'repoId 不能为空');
+        if (!connectionId) return fail(400, 'INVALID_INPUT', 'connectionId 不能为空');
+        const rawTables = Array.isArray(body.tables) ? body.tables : [];
+        const tables: Record<string, string>[] = [];
+        for (const entry of rawTables) {
+          const node = typeof entry === 'string' ? { tableId: entry } : asRecord(entry);
+          const tableId = asString(node.tableId ?? node.table_id);
+          if (!tableId) continue;
+          const table: Record<string, string> = { tableId };
+          for (const [fromKey, toKey] of [
+            ['name', 'name'],
+            ['description', 'description'],
+            ['tableStorageType', 'tableStorageType'],
+            ['tableStorageGranularity', 'tableStorageGranularity'],
+          ] as const) {
+            const value = asString(node[fromKey]);
+            if (value) table[toKey] = value;
+          }
+          tables.push(table);
+        }
+        if (tables.length === 0) return fail(400, 'INVALID_INPUT', '至少选择一张表（tables 不能为空）');
+        return dataResponse(await api.datasourceRegister({
+          repoId,
+          datasourceConnectionId: connectionIdParam(connectionId),
+          tables,
+        }));
+      }
+
+      if (route === 'knowledge-item-upload') {
+        if (method !== 'POST') return fail(405, 'METHOD_NOT_ALLOWED', '不支持的请求方法');
+        const contentType = (request.headers.get('content-type') ?? '').toLowerCase();
+        if (!contentType.startsWith('multipart/form-data')) {
+          return fail(415, 'UNSUPPORTED_MEDIA_TYPE', '上传文件必须使用 multipart/form-data');
+        }
+        let form: FormData;
+        try {
+          form = await request.formData();
+        } catch {
+          return fail(400, 'INVALID_FORM', '无法解析上传表单');
+        }
+        const fileEntry = form.get('file');
+        if (!fileEntry || typeof fileEntry === 'string') {
+          return fail(400, 'INVALID_INPUT', 'file 不能为空');
+        }
+        const file = fileEntry as Blob & { name?: string };
+        const fileName = typeof file.name === 'string' && file.name.trim() ? file.name.trim() : 'upload.bin';
+        const extension = fileName.toLowerCase().slice(fileName.lastIndexOf('.'));
+        if (!UPLOAD_EXTENSIONS.has(extension)) {
+          return fail(400, 'UNSUPPORTED_FILE_TYPE', `不支持的文件类型：${extension || '未知'}`);
+        }
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        if (bytes.byteLength === 0) return fail(400, 'INVALID_INPUT', '文件内容不能为空');
+        if (bytes.byteLength > MAX_UPLOAD_BYTES) {
+          return fail(413, 'PAYLOAD_TOO_LARGE', '文件过大，单次上传不能超过 25MB');
+        }
+        const repoId = asString(form.get('repoId'));
+        if (!repoId) return fail(400, 'INVALID_INPUT', 'repoId 不能为空');
+        const name = asString(form.get('name'));
+        const description = asString(form.get('description'));
+        return dataResponse(await api.uploadFile(
+          { fileName, bytes, contentType: file.type || undefined },
+          {
+            repoId,
+            ...(name ? { name } : {}),
+            ...(description ? { description } : {}),
+          },
+        ));
       }
 
       return fail(404, 'NOT_FOUND', '接口不存在');

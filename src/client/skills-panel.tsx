@@ -12,18 +12,24 @@ import {
   asString,
   normalizeConnection,
   normalizeConnectionList,
+  normalizeDatabaseList,
+  normalizeDatasourceRegisterResult,
   normalizeEngines,
   normalizeKnowledgeItemsByRepo,
   normalizeRepo,
   normalizeRepoList,
+  normalizeTableList,
   normalizeVerifyResult,
   REPO_TYPES,
   type ConnectionEngine,
   type DataConnection,
+  type DatabaseNode,
+  type DatasourceRegisterResult,
   type EngineField,
   type KnowledgeItem,
   type RepoType,
   type SemanticRepo,
+  type TableNode,
   type VerifyResult,
 } from '../skills.ts';
 
@@ -416,6 +422,35 @@ async function skillsRequest<T>(
 
 function skillsQuery<T>(path: string, query: Record<string, string | number | undefined>, signal?: AbortSignal): Promise<T> {
   return skillsRequest<T>(path, { query, signal });
+}
+
+async function skillsUploadRequest<T>(
+  path: string,
+  file: File,
+  fields: Record<string, string>,
+): Promise<T> {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  for (const [key, value] of Object.entries(fields)) {
+    if (value) form.append(key, value);
+  }
+  const response = await fetch(`/api/ai-dashboard/skills/${path}`, { method: 'POST', body: form });
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+  if (!response.ok) {
+    const root = asRecord(payload);
+    const error = asRecord(root.error);
+    throw new ApiRequestError(
+      asString(error.message) || asString(root.message) || `HTTP ${response.status}`,
+      response.status,
+      asString(error.code),
+    );
+  }
+  return asRecord(payload).data as T;
 }
 
 type LoginStatus = 'signed_in' | 'signed_out' | 'pending' | 'failed' | 'expired';
@@ -1357,6 +1392,348 @@ function ConnectionField({
   );
 }
 
+function KnowledgeRegisterDialog({
+  t,
+  repo,
+  connections,
+  onClose,
+  onGoConnections,
+  onSubmit,
+}: {
+  t: Translate;
+  repo: SemanticRepo;
+  connections: DataConnection[];
+  onClose: () => void;
+  onGoConnections: () => void;
+  onSubmit: (payload: { connectionId: string; tableIds: string[] }) => Promise<DatasourceRegisterResult>;
+}) {
+  const [connectionId, setConnectionId] = useState(connections[0]?.connectionId ?? '');
+  const [dbs, setDbs] = useState<{ items: DatabaseNode[]; loading: boolean; error: string }>({
+    items: [], loading: false, error: '',
+  });
+  const [dbId, setDbId] = useState('');
+  const [tables, setTables] = useState<{ items: TableNode[]; loading: boolean; error: string }>({
+    items: [], loading: false, error: '',
+  });
+  const [selectedTableIds, setSelectedTableIds] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [result, setResult] = useState<DatasourceRegisterResult>();
+  const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    if (!connectionId) {
+      setDbs({ items: [], loading: false, error: '' });
+      return undefined;
+    }
+    const controller = new AbortController();
+    setDbs((current) => ({ ...current, loading: true, error: '' }));
+    setDbId('');
+    setTables({ items: [], loading: false, error: '' });
+    setSelectedTableIds([]);
+    void skillsQuery<unknown>('databases', {
+      connectionId,
+      pageNo: 1,
+      pageSize: 200,
+    }, controller.signal)
+      .then((raw) => {
+        if (controller.signal.aborted) return;
+        setDbs({ items: normalizeDatabaseList(raw).items, loading: false, error: '' });
+      })
+      .catch((reason) => {
+        if (controller.signal.aborted) return;
+        setDbs((current) => ({ ...current, loading: false, error: errorMessage(reason) }));
+      });
+    return () => controller.abort();
+  }, [connectionId, reload]);
+
+  const selectedDb = dbs.items.find((node) => node.key === dbId);
+
+  useEffect(() => {
+    if (!connectionId || !selectedDb) {
+      setTables({ items: [], loading: false, error: '' });
+      return undefined;
+    }
+    const controller = new AbortController();
+    setTables((current) => ({ ...current, loading: true, error: '' }));
+    setSelectedTableIds([]);
+    void skillsQuery<unknown>('tables', {
+      connectionId,
+      ...(selectedDb.path.length > 0 ? { parentPath: JSON.stringify(selectedDb.path) } : {}),
+      pageNo: 1,
+      pageSize: 200,
+    }, controller.signal)
+      .then((raw) => {
+        if (controller.signal.aborted) return;
+        setTables({ items: normalizeTableList(raw).items, loading: false, error: '' });
+      })
+      .catch((reason) => {
+        if (controller.signal.aborted) return;
+        setTables((current) => ({ ...current, loading: false, error: errorMessage(reason) }));
+      });
+    return () => controller.abort();
+  }, [connectionId, dbId, reload]);
+
+  function toggleTable(tableName: string) {
+    setSelectedTableIds((current) => (
+      current.includes(tableName)
+        ? current.filter((entry) => entry !== tableName)
+        : [...current, tableName]
+    ));
+  }
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!connectionId) {
+      setError(t('knowledgeRegisterNeedConnection'));
+      return;
+    }
+    if (selectedTableIds.length === 0) {
+      setError(t('knowledgeRegisterNeedTables'));
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const summary = await onSubmit({ connectionId, tableIds: selectedTableIds });
+      if (summary.failCount > 0) setResult(summary);
+      else onClose();
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (result) {
+    return (
+      <Modal title={t('knowledgeRegisterResultTitle')} onClose={onClose} t={t}>
+        <div style={{ fontSize: 13, lineHeight: '20px', marginBottom: 10 }}>
+          {t('knowledgeRegisterResultSummary', {
+            success: result.successCount,
+            fail: result.failCount,
+          })}
+        </div>
+        {result.failList.length > 0 && (
+          <div style={styles.errorBox}>
+            {result.failList.map((item) => (
+              <div key={item.tableId}>{item.tableId || '—'}：{item.errorMsg || '—'}</div>
+            ))}
+          </div>
+        )}
+        <div style={styles.modalFoot}>
+          <button type="button" style={styles.primaryButton} onClick={onClose}>{t('commonClose')}</button>
+        </div>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal title={t('knowledgeRegisterTitle')} onClose={onClose} t={t} wide>
+      <form onSubmit={(event) => { void submit(event); }}>
+        <div style={{ ...styles.hint, marginBottom: 12 }}>
+          {t('knowledgeRegisterRepo', { name: repo.name })}
+        </div>
+        {connections.length === 0 ? (
+          <div style={styles.empty}>
+            <div>{t('knowledgeRegisterNeedConnection')}</div>
+            <button
+              type="button"
+              style={{ ...styles.primaryButton, marginTop: 10 }}
+              onClick={() => { onGoConnections(); onClose(); }}
+            >
+              {t('knowledgeGoConnections')}
+            </button>
+          </div>
+        ) : (
+          <>
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 12 }}>
+              <Field label={t('knowledgeRegisterConnection')} required>
+                <select
+                  style={styles.select}
+                  value={connectionId}
+                  onChange={(event) => setConnectionId(event.target.value)}
+                >
+                  {connections.map((conn) => (
+                    <option key={conn.connectionId} value={conn.connectionId}>
+                      {conn.name} ({conn.engineCode || '—'})
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label={t('knowledgeRegisterDatabase')} required>
+                <select
+                  style={styles.select}
+                  value={dbId}
+                  disabled={dbs.loading || dbs.items.length === 0}
+                  onChange={(event) => setDbId(event.target.value)}
+                >
+                  <option value="">{dbs.loading ? t('commonLoading') : t('knowledgeRegisterSelectDatabase')}</option>
+                  {dbs.items.map((node) => (
+                    <option key={node.key} value={node.key}>
+                      {node.path.length > 0 ? node.path.join(' / ') : node.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            {dbs.error && <div role="alert" style={{ ...styles.errorBox, marginBottom: 10 }}>{dbs.error}</div>}
+            {tables.error && <div role="alert" style={{ ...styles.errorBox, marginBottom: 10 }}>{tables.error}</div>}
+            {!selectedDb && !dbs.loading && dbs.items.length > 0 && (
+              <div style={{ ...styles.hint, marginBottom: 10 }}>{t('knowledgeRegisterSelectDatabase')}</div>
+            )}
+            {selectedDb && (
+              <div style={{ marginTop: 6 }}>
+                <div style={{ ...styles.hint, marginBottom: 6 }}>
+                  {t('knowledgeRegisterTablesTitle')} · {t('knowledgeRegisterSelectedCount', { count: selectedTableIds.length })}
+                </div>
+                {tables.loading && <div style={styles.hint}>{t('commonLoading')}</div>}
+                {!tables.loading && tables.items.length === 0 && (
+                  <div style={styles.empty}>{t('knowledgeRegisterTablesEmpty')}</div>
+                )}
+                {!tables.loading && tables.items.length > 0 && (
+                  <div style={{
+                    border: `1px solid ${colors.border}`,
+                    borderRadius: 8,
+                    maxHeight: 280,
+                    overflowY: 'auto',
+                  }}>
+                    {tables.items.map((table) => {
+                      const checked = selectedTableIds.includes(table.tableName);
+                      return (
+                        <label
+                          key={table.key}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'flex-start',
+                            gap: 8,
+                            padding: '7px 10px',
+                            borderBottom: `1px solid ${colors.border}`,
+                            fontSize: 12.5,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleTable(table.tableName)}
+                            style={{ marginTop: 3 }}
+                          />
+                          <span style={{ minWidth: 0 }}>
+                            <span style={styles.mono}>{table.tableName}</span>
+                            {table.type && <span style={{ ...styles.badge, marginInlineStart: 6 }}>{table.type}</span>}
+                            {table.comment && (
+                              <span style={{ display: 'block', color: colors.muted }}>{table.comment}</span>
+                            )}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </>
+        )}
+        {error && <div role="alert" style={{ ...styles.errorBox, marginTop: 10 }}>{error}</div>}
+        <div style={styles.modalFoot}>
+          <button type="button" style={styles.outlineButton} onClick={onClose} disabled={busy}>{t('commonCancel')}</button>
+          {connections.length > 0 && (
+            <button type="submit" style={styles.primaryButton} disabled={busy || !selectedDb || selectedTableIds.length === 0}>
+              {busy ? t('commonSaving') : t('knowledgeRegisterSubmit')}
+            </button>
+          )}
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function KnowledgeUploadDialog({
+  t,
+  repo,
+  onClose,
+  onSubmit,
+}: {
+  t: Translate;
+  repo: SemanticRepo;
+  onClose: () => void;
+  onSubmit: (file: File, name: string, description: string) => Promise<void>;
+}) {
+  const [file, setFile] = useState<File>();
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!file) {
+      setError(t('knowledgeUploadNeedFile'));
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      setError(t('knowledgeUploadTooLarge'));
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await onSubmit(file, name.trim(), description.trim());
+      onClose();
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title={t('knowledgeUploadTitle')} onClose={onClose} t={t}>
+      <form onSubmit={(event) => { void submit(event); }}>
+        <div style={{ ...styles.hint, marginBottom: 12 }}>
+          {t('knowledgeUploadRepo', { name: repo.name })}
+        </div>
+        <Field label={t('knowledgeUploadFileLabel')} required hint={t('knowledgeUploadFileHint')}>
+          <input
+            style={styles.input}
+            type="file"
+            accept=".md,.csv,.txt,.docx,.pdf,.ppt,.pptx,.jpg,.jpeg,.png,.svg,.js,.ts,.tsx,.jsx,.html,.css,.scss,.less,.py,.java,.go,.cpp,.c,.rs,.rb,.php,.json,.xml,.yaml,.yml,.toml,.env"
+            onChange={(event) => {
+              const next = event.target.files?.[0];
+              setFile(next);
+              if (next && !name) setName(next.name.replace(/\.[^.]+$/, ''));
+            }}
+          />
+        </Field>
+        <Field label={t('knowledgeUploadNameLabel')} hint={t('knowledgeUploadNameHint')}>
+          <input
+            style={styles.input}
+            value={name}
+            maxLength={200}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </Field>
+        <Field label={t('knowledgeUploadDescLabel')}>
+          <textarea
+            style={styles.textarea}
+            value={description}
+            rows={3}
+            onChange={(event) => setDescription(event.target.value)}
+          />
+        </Field>
+        {error && <div role="alert" style={styles.errorBox}>{error}</div>}
+        <div style={styles.modalFoot}>
+          <button type="button" style={styles.outlineButton} onClick={onClose} disabled={busy}>{t('commonCancel')}</button>
+          <button type="submit" style={styles.primaryButton} disabled={busy}>
+            {busy ? t('commonSaving') : t('knowledgeUploadSubmit')}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 function ConfirmDialog({
   t,
   title,
@@ -1440,6 +1817,7 @@ export function SkillsPanel({
   const [itemKeywordInput, setItemKeywordInput] = useState('');
   const [itemKeyword, setItemKeyword] = useState('');
   const [knowledgeDetail, setKnowledgeDetail] = useState<KnowledgeItem>();
+  const [knowledgeCreateDialog, setKnowledgeCreateDialog] = useState<'register' | 'upload'>();
 
   const [engines, setEngines] = useState<{
     items: ConnectionEngine[]; loading: boolean; error: string; loaded: boolean;
@@ -1546,6 +1924,7 @@ export function SkillsPanel({
     setItemKeyword('');
     setItemKeywordInput('');
     setKnowledgeDetail(undefined);
+    setKnowledgeCreateDialog(undefined);
   }, [knowledgeLibId]);
 
   const loadEngines = useCallback(async (force = false) => {
@@ -1916,6 +2295,24 @@ export function SkillsPanel({
             <p style={styles.hint}>{t('knowledgeHint')}</p>
           </div>
           <div style={styles.actions}>
+            {selectedLib && (
+              <>
+                <button
+                  type="button"
+                  style={styles.outlineButton}
+                  onClick={() => setKnowledgeCreateDialog('register')}
+                >
+                  {t('knowledgeRegisterButton')}
+                </button>
+                <button
+                  type="button"
+                  style={styles.outlineButton}
+                  onClick={() => setKnowledgeCreateDialog('upload')}
+                >
+                  {t('knowledgeUploadButton')}
+                </button>
+              </>
+            )}
             <button
               type="button"
               style={styles.outlineButton}
@@ -2037,6 +2434,8 @@ export function SkillsPanel({
       </div>
     );
   }
+
+  const selectedKnowledgeLib = knowledgeLibs.items.find((repo) => repo.repoId === knowledgeLibId);
 
   return (
     <div style={styles.page}>
@@ -2192,6 +2591,56 @@ export function SkillsPanel({
             )}
           </div>
         </Modal>
+      )}
+
+      {knowledgeCreateDialog === 'register' && selectedKnowledgeLib && (
+        <KnowledgeRegisterDialog
+          t={t}
+          repo={selectedKnowledgeLib}
+          connections={connections.items}
+          onClose={() => setKnowledgeCreateDialog(undefined)}
+          onGoConnections={() => onSectionChange?.('connections')}
+          onSubmit={async ({ connectionId, tableIds }) => {
+            const raw = await skillsRequest<unknown>('knowledge-item-register', {
+              method: 'POST',
+              body: {
+                repoId: selectedKnowledgeLib.repoId,
+                connectionId,
+                tables: tableIds.map((tableId) => ({ tableId })),
+              },
+            });
+            const summary = normalizeDatasourceRegisterResult(raw);
+            setNotice({
+              tone: summary.failCount > 0 || summary.successCount === 0 ? 'error' : 'ok',
+              text: t('knowledgeRegisterResultSummary', {
+                success: summary.successCount,
+                fail: summary.failCount,
+              }),
+            });
+            setKnowledgeReload((value) => value + 1);
+            return summary;
+          }}
+        />
+      )}
+
+      {knowledgeCreateDialog === 'upload' && selectedKnowledgeLib && (
+        <KnowledgeUploadDialog
+          t={t}
+          repo={selectedKnowledgeLib}
+          onClose={() => setKnowledgeCreateDialog(undefined)}
+          onSubmit={async (file, name, description) => {
+            await skillsUploadRequest('knowledge-item-upload', file, {
+              repoId: selectedKnowledgeLib.repoId,
+              name,
+              description,
+            });
+            setNotice({
+              tone: 'ok',
+              text: t('knowledgeUploadedNotice', { name: name || file.name }),
+            });
+            setKnowledgeReload((value) => value + 1);
+          }}
+        />
       )}
     </div>
   );

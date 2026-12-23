@@ -120,6 +120,23 @@ export interface VerifyResult {
   raw: unknown;
 }
 
+export interface DatasourceRegisterSuccess {
+  tableId: string;
+  itemId: string;
+}
+
+export interface DatasourceRegisterFailure {
+  tableId: string;
+  errorMsg: string;
+}
+
+export interface DatasourceRegisterResult {
+  successList: DatasourceRegisterSuccess[];
+  failList: DatasourceRegisterFailure[];
+  successCount: number;
+  failCount: number;
+}
+
 export const REPO_TYPES = ['all', 'user', 'install'] as const;
 export type RepoType = (typeof REPO_TYPES)[number];
 
@@ -621,6 +638,29 @@ export function normalizeVerifyResult(raw: unknown): VerifyResult {
     ...(latency !== undefined ? { latencyMs: latency } : {}),
     raw: data,
   };
+}
+
+export function normalizeDatasourceRegisterResult(raw: unknown): DatasourceRegisterResult {
+  const outer = asRecord(raw);
+  const data = outer.data !== undefined ? outer.data : raw;
+  const node = asRecord(data);
+  const successList = asArray(node.success_list ?? node.successList).map((entry) => {
+    const item = asRecord(entry);
+    return {
+      tableId: firstString(item, ['tableId', 'table_id']),
+      itemId: firstString(item, ['itemId', 'item_id']),
+    };
+  }).filter((item) => item.tableId !== '' || item.itemId !== '');
+  const failList = asArray(node.fail_list ?? node.failList).map((entry) => {
+    const item = asRecord(entry);
+    return {
+      tableId: firstString(item, ['tableId', 'table_id']),
+      errorMsg: firstString(item, ['errorMsg', 'error_msg', 'message', 'error']),
+    };
+  }).filter((item) => item.tableId !== '' || item.errorMsg !== '');
+  const successCount = firstNumber(node, ['success_count', 'successCount']) ?? successList.length;
+  const failCount = firstNumber(node, ['fail_count', 'failCount']) ?? failList.length;
+  return { successList, failList, successCount, failCount };
 }
 
 /** connectionId 在文档里是 int，归一化层统一保存为 string，这里在调用前转回数字。 */

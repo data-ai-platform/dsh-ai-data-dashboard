@@ -3,8 +3,11 @@ import { classifyMessage, sslFromReason, type ApiErrorKind } from './fragment.ts
 
 export interface DomeryClientConfig {
   apiUrl: string;
+  fileUploadUrl?: string;
   token: string;
   timeoutMs: number;
+  datasourceRegisterTimeoutMs?: number;
+  uploadTimeoutMs?: number;
 }
 
 export type DomeryResult = {
@@ -31,6 +34,18 @@ export class DomeryApiError extends Error {
 export interface NewConversationParams {
   content: string;
   conversation_id?: string;
+}
+
+export interface FileUploadContent {
+  fileName: string;
+  bytes: Uint8Array;
+  contentType?: string;
+}
+
+export interface FileUploadParams {
+  repoId?: string;
+  name?: string;
+  description?: string;
 }
 
 /** action=new 固定使用的模型参数。 */
@@ -62,6 +77,10 @@ export interface DomeryApi {
   dataTableList(params: Record<string, unknown>): Promise<DomeryResult>;
   /** 只读获取按语义库分组的 repo_list（每库附带 items 知识项）。 */
   knowledgeRepoList(): Promise<DomeryResult>;
+  /** 把数据连接中的表批量注册为语义库知识项（action=datasource_register）。 */
+  datasourceRegister(params: Record<string, unknown>): Promise<DomeryResult>;
+  /** 上传文件创建知识项（multipart 端点 open/file_upload）。 */
+  uploadFile(file: FileUploadContent, params?: FileUploadParams): Promise<DomeryResult>;
   /** 轻量只读调用，用于校验 token 是否仍有效。 */
   verifyToken(): Promise<DomeryResult>;
 }
@@ -181,7 +200,11 @@ export function makeDomeryApi(
     }
   }
 
-  function request(action: string, params: Record<string, unknown>): Promise<DomeryResult> {
+  function requestWithTimeout(
+    action: string,
+    params: Record<string, unknown>,
+    timeoutMs: number,
+  ): Promise<DomeryResult> {
     return post(config.apiUrl, {
       method: 'POST',
       headers: {
@@ -189,7 +212,40 @@ export function makeDomeryApi(
         Authorization: `Bearer ${config.token}`,
       },
       body: JSON.stringify({ action, params }),
-    }, config.timeoutMs);
+    }, timeoutMs);
+  }
+
+  function request(action: string, params: Record<string, unknown>): Promise<DomeryResult> {
+    return requestWithTimeout(action, params, config.timeoutMs);
+  }
+
+  function uploadEndpoint(): string {
+    const configured = config.fileUploadUrl?.trim();
+    if (configured) return configured;
+    try {
+      const url = new URL(config.apiUrl);
+      url.pathname = url.pathname.replace(/\/skills\/?$/, '/file_upload');
+      return url.href;
+    } catch {
+      return `${config.apiUrl.replace(/\/+$/, '')}/file_upload`;
+    }
+  }
+
+  function uploadFile(file: FileUploadContent, params: FileUploadParams = {}): Promise<DomeryResult> {
+    const form = new FormData();
+    form.append(
+      'file',
+      new Blob([file.bytes as unknown as BlobPart], { type: file.contentType ?? 'application/octet-stream' }),
+      file.fileName,
+    );
+    if (params.repoId) form.append('repoId', params.repoId);
+    if (params.name) form.append('name', params.name);
+    if (params.description) form.append('description', params.description);
+    return post(uploadEndpoint(), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${config.token}` },
+      body: form,
+    }, config.uploadTimeoutMs ?? Math.max(config.timeoutMs, 120000));
   }
 
   return {
@@ -304,6 +360,12 @@ export function makeDomeryApi(
         : {}),
     }),
     knowledgeRepoList: () => request('repo_list', { need_item_detail: true }),
+    datasourceRegister: (params) => requestWithTimeout(
+      'datasource_register',
+      params,
+      config.datasourceRegisterTimeoutMs ?? Math.max(config.timeoutMs, 180000),
+    ),
+    uploadFile,
     // 用只读列表接口确认 token 仍可用；新开放接口使用 semantic_repo_list。
     verifyToken: () => request('semantic_repo_list', { pageNo: 1, pageSize: 1 }),
   };

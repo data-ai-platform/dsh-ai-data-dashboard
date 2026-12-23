@@ -43,7 +43,7 @@ function metaOf(tool, args, value) {
   return tool.output.presentationMeta(args, value);
 }
 
-test('工具清单：15 个语义库 / 知识项 / 数据连接与元数据工具，且都声明输出契约与卡片', () => {
+test('工具清单：16 个语义库 / 知识项 / 数据连接与元数据工具，且都声明输出契约与卡片', () => {
   assert.deepEqual(Object.keys(tools).sort(), [
     'data_connection_create',
     'data_connection_delete',
@@ -54,6 +54,7 @@ test('工具清单：15 个语义库 / 知识项 / 数据连接与元数据工�
     'data_connection_verify',
     'data_database_list',
     'data_table_list',
+    'knowledge_item_create',
     'knowledge_item_list',
     'semantic_repo_create',
     'semantic_repo_delete',
@@ -65,6 +66,7 @@ test('工具清单：15 个语义库 / 知识项 / 数据连接与元数据工�
     repoId: 'r-1', name: '示例', desc: '描述', connectionId: '1001',
     engineCode: 'MYSQL', authType: 'PASSWORD', params: {}, requestId: 'req-1',
     repoType: 'all', pageNo: 1, pageSize: 20, keyword: 'k', parentPath: ['db'],
+    tableIds: ['orders'],
   };
   for (const tool of Object.values(tools)) {
     assert.equal(tool.output.schema.properties.text.type, 'string');
@@ -383,5 +385,40 @@ test('knowledge_item_list：按 repoId 返回语义库的知识项，支持关�
   await assert.rejects(
     tools.knowledge_item_list.execute({ repoId: '' }, exec()),
     /repoId 是必填参数/,
+  );
+});
+
+test('knowledge_item_create：从数据连接注册表创建知识项并返回逐表结果', async () => {
+  await writeFile(tokenFile, 'domery_sk_test');
+  requestLog = [];
+  responseData = {
+    success_list: [{ tableId: 'orders', itemId: 'i-orders' }],
+    fail_list: [{ tableId: 'users', errorMsg: '表不存在' }],
+    success_count: 1,
+    fail_count: 1,
+  };
+  const value = await tools.knowledge_item_create.execute({
+    repoId: 'r-1',
+    connectionId: '1001',
+    tableIds: ['orders', 'users'],
+  }, exec());
+  assert.deepEqual(requestLog[0], {
+    action: 'datasource_register',
+    params: {
+      repoId: 'r-1',
+      datasourceConnectionId: 1001,
+      tables: [{ tableId: 'orders' }, { tableId: 'users' }],
+    },
+  });
+  assert.match(value.text, /成功 1 张表，失败 1 张表/);
+  assert.match(value.text, /i-orders/);
+  assert.match(value.text, /表不存在/);
+  const meta = metaOf(tools.knowledge_item_create, {}, value);
+  assert.equal(meta.kind, 'domery-crud');
+  assert.equal(meta.data.failCount, 1);
+
+  await assert.rejects(
+    tools.knowledge_item_create.execute({ repoId: 'r-1', connectionId: '1001', tableIds: [] }, exec()),
+    /tableIds 至少包含一个表名/,
   );
 });

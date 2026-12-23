@@ -257,7 +257,7 @@ test('makeDomeryApi: action/params 请求格式与 Bearer 头', async () => {
     params: { pageNo: 1, pageSize: 1 },
   });
 
-  for (const removed of ['repoList', 'uploadFile', 'datasourceRegister']) {
+  for (const removed of ['repoList']) {
     assert.equal(removed in api, false, `${removed} 不应出现在公开 API 中`);
   }
 });
@@ -308,6 +308,50 @@ test('semanticRepoList: repoType=all 平台返回空列表时按分组回退并�
   assert.deepEqual(calls, [{ action: 'semantic_repo_list', params: { repoType: 'user', pageNo: 1, pageSize: 20 } }]);
   assert.equal(userOnly.data.list[0].repo_id, 'r-2');
   assert.equal(userOnly.data.list[0].repoGroup, 'user');
+});
+
+test('datasourceRegister / uploadFile：action 与 multipart 上传', async () => {
+  const calls = [];
+  const api = makeDomeryApi({
+    apiUrl: 'https://example.test/openapi/open/skills',
+    token: 'T',
+    timeoutMs: 1000,
+    datasourceRegisterTimeoutMs: 1000,
+    uploadTimeoutMs: 1000,
+  }, async (url, init) => {
+    calls.push({ url: String(url), init });
+    return new Response(JSON.stringify({ code: 0, data: { ok: true } }), { status: 200 });
+  });
+
+  await api.datasourceRegister({
+    repoId: 'r-1',
+    datasourceConnectionId: 1001,
+    tables: [{ tableId: 'orders', name: '订单表' }],
+  });
+  assert.equal(calls[0].url, 'https://example.test/openapi/open/skills');
+  assert.deepEqual(JSON.parse(calls[0].init.body), {
+    action: 'datasource_register',
+    params: {
+      repoId: 'r-1',
+      datasourceConnectionId: 1001,
+      tables: [{ tableId: 'orders', name: '订单表' }],
+    },
+  });
+
+  await api.uploadFile(
+    { fileName: 'notes.md', bytes: new TextEncoder().encode('# hello'), contentType: 'text/markdown' },
+    { repoId: 'r-1', name: '笔记', description: '上传测试' },
+  );
+  assert.equal(calls[1].url, 'https://example.test/openapi/open/file_upload');
+  assert.equal(calls[1].init.method, 'POST');
+  assert.equal(calls[1].init.headers.Authorization, 'Bearer T');
+  assert.equal(calls[1].init.body instanceof FormData, true);
+  assert.equal(calls[1].init.body.get('repoId'), 'r-1');
+  assert.equal(calls[1].init.body.get('name'), '笔记');
+  assert.equal(calls[1].init.body.get('description'), '上传测试');
+  const file = calls[1].init.body.get('file');
+  assert.equal(file.name, 'notes.md');
+  assert.equal(await file.text(), '# hello');
 });
 
 test('makeDomeryApi: 401 / 业务 code / 鉴权服务 / SSL / 超时 的结构化错误', async () => {

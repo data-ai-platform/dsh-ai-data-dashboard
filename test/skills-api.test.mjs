@@ -17,11 +17,17 @@ const handle = createSkillsApiHandler(config);
 after(async () => { await rm(dir, { recursive: true, force: true }); });
 
 let requestLog = [];
+let formLog = [];
 let responseData = {};
 const originalFetch = globalThis.fetch;
 globalThis.fetch = async (_url, init) => {
-  const body = init?.body ? JSON.parse(init.body) : undefined;
-  requestLog.push(body);
+  if (init?.body instanceof FormData) {
+    formLog.push(init.body);
+    requestLog.push({ formData: true });
+  } else {
+    const body = init?.body ? JSON.parse(init.body) : undefined;
+    requestLog.push(body);
+  }
   return new Response(JSON.stringify({ code: 0, message: 'success', data: responseData }), {
     status: 200,
     headers: { 'content-type': 'application/json', trace_id: 'trace-api-1' },
@@ -303,6 +309,78 @@ test('知识项接口：复用只读 repo_list 返回按语义库分组的 items
   assert.deepEqual(requestLog[0], { action: 'repo_list', params: { need_item_detail: true } });
   const body = await json(response);
   assert.equal(body.data.user[0].items[0].item_id, 'i-1');
+});
+
+test('知识项创建：从数据连接注册表映射 datasource_register', async () => {
+  await withToken();
+  requestLog = [];
+  responseData = {
+    success_list: [{ tableId: 'orders', itemId: 'i-1' }],
+    fail_list: [],
+    success_count: 1,
+    fail_count: 0,
+  };
+  let response = await handle(request('/knowledge-item-register', {
+    method: 'POST',
+    body: {
+      repoId: 'r-1',
+      connectionId: '1001',
+      tables: [{ tableId: 'orders' }, { tableId: 'users', description: '用户表' }],
+    },
+  }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(requestLog[0], {
+    action: 'datasource_register',
+    params: {
+      repoId: 'r-1',
+      datasourceConnectionId: 1001,
+      tables: [{ tableId: 'orders' }, { tableId: 'users', description: '用户表' }],
+    },
+  });
+  assert.equal((await json(response)).data.success_count, 1);
+
+  response = await handle(request('/knowledge-item-register', {
+    method: 'POST',
+    body: { repoId: 'r-1', connectionId: '1001', tables: [] },
+  }));
+  assert.equal(response.status, 400);
+});
+
+test('知识项创建：multipart 文件上传到 file_upload，校验类型与大小', async () => {
+  await withToken();
+  requestLog = [];
+  formLog = [];
+  responseData = { itemId: 'i-new', repoId: 'r-1', name: 'notes' };
+
+  const createForm = (file, fields = {}) => {
+    const form = new FormData();
+    if (file) form.append('file', file, file.name);
+    for (const [key, value] of Object.entries(fields)) form.append(key, value);
+    return new Request(`http://127.0.0.1:63164${SKILLS_API_PREFIX}/knowledge-item-upload`, {
+      method: 'POST',
+      body: form,
+    });
+  };
+
+  const goodFile = new File(['# title\nhello'], 'notes.md', { type: 'text/markdown' });
+  let response = await handle(createForm(goodFile, {
+    repoId: 'r-1', name: '笔记', description: '测试',
+  }));
+  assert.equal(response.status, 200);
+  assert.equal(formLog.length, 1);
+  assert.equal(formLog[0].get('repoId'), 'r-1');
+  assert.equal(formLog[0].get('name'), '笔记');
+  assert.equal(formLog[0].get('description'), '测试');
+  assert.equal(formLog[0].get('file').name, 'notes.md');
+  assert.equal((await json(response)).data.itemId, 'i-new');
+
+  response = await handle(createForm(new File(['x'], 'evil.exe'), { repoId: 'r-1' }));
+  assert.equal(response.status, 400);
+  assert.equal((await json(response)).error.code, 'UNSUPPORTED_FILE_TYPE');
+
+  response = await handle(createForm(undefined, { repoId: 'r-1' }));
+  assert.equal(response.status, 400);
+  assert.equal((await json(response)).error.code, 'INVALID_INPUT');
 });
 
 test('错误映射、跨站拒绝与路由方法限制', async () => {

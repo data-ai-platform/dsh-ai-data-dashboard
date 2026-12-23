@@ -7,6 +7,7 @@ import {
   normalizeConnection,
   normalizeConnectionList,
   normalizeDatabaseList,
+  normalizeDatasourceRegisterResult,
   normalizeEngines,
   normalizeKnowledgeItemsByRepo,
   normalizeRepo,
@@ -249,6 +250,28 @@ test('normalizeKnowledgeItemsByRepo：按语义库聚合 repo_list 的知识项�
   assert.equal(result['r-1'][1].name, '客户表');
   assert.equal(result['market-1'][0].name, 'EOD 行情');
   assert.deepEqual(result['r-empty'], []);
+});
+
+test('normalizeDatasourceRegisterResult：读取成功/失败列表与计数', () => {
+  const result = normalizeDatasourceRegisterResult({
+    code: 0,
+    data: {
+      success_list: [{ tableId: 'orders', itemId: 'i-1' }],
+      fail_list: [{ tableId: 'users', errorMsg: '表不存在' }],
+      success_count: 1,
+      fail_count: 1,
+    },
+  });
+  assert.deepEqual(result.successList, [{ tableId: 'orders', itemId: 'i-1' }]);
+  assert.deepEqual(result.failList, [{ tableId: 'users', errorMsg: '表不存在' }]);
+  assert.equal(result.successCount, 1);
+  assert.equal(result.failCount, 1);
+
+  const fallback = normalizeDatasourceRegisterResult({
+    data: { successList: [{ table_id: 'a', item_id: 'i-a' }] },
+  });
+  assert.equal(fallback.successCount, 1);
+  assert.equal(fallback.failCount, 0);
 });
 
 test('参数归一化辅助函数', () => {

@@ -50,6 +50,9 @@ test('Config schema 解析默认值，只保留 HTML 生成流程需要的配置
   assert.equal(parsed.pollIntervalMs, 5000);
   assert.equal(parsed.maxWaitMs, 1800000);
   assert.equal(parsed.requestTimeoutMs, 30000);
+  assert.equal(parsed.fileUploadUrl, 'https://domery.ai/external/abi_shakespeare/openapi/open/file_upload');
+  assert.equal(parsed.datasourceRegisterTimeoutMs, 180000);
+  assert.equal(parsed.uploadTimeoutMs, 120000);
   assert.equal(parsed.oauthAuthorizeUrl, 'https://domery.ai/connect/authorize');
   assert.equal(
     parsed.oauthTokenUrl,
@@ -59,18 +62,15 @@ test('Config schema 解析默认值，只保留 HTML 生成流程需要的配置
   assert.equal(parsed.oauthScope, 'skills');
   assert.equal(parsed.oauthRedirectUri, '');
   for (const removed of [
-    'fileUploadUrl',
-    'fileUploadTimeoutMs',
     'knowledgeUrl',
     'repoPreviewLimit',
     'workspaceFilePreviewLimit',
-    'datasourceRegisterTimeoutMs',
   ]) {
     assert.equal(removed in parsed, false, `${removed} 不应再出现在配置里`);
   }
 });
 
-test('apply: 21 工具 + 1 SkillProvider + 1 系统提示段落，覆盖资产管理与 HTML 生成', async () => {
+test('apply: 22 工具 + 1 SkillProvider + 1 系统提示段落，覆盖资产管理与 HTML 生成', async () => {
   assert.equal(name, 'ai-dashboard');
   assert.deepEqual(inject, ['tools', 'skills', 'systemPrompt']);
   const { ctx, state } = fakeContext();
@@ -87,6 +87,7 @@ test('apply: 21 工具 + 1 SkillProvider + 1 系统提示段落，覆盖资产�
     'data_database_list',
     'data_table_list',
     'html_dashboard_fetch_artifact', 'html_dashboard_generate', 'html_dashboard_oauth_login', 'html_dashboard_oauth_login_wait', 'html_dashboard_poll', 'html_dashboard_set_token',
+    'knowledge_item_create',
     'knowledge_item_list',
     'semantic_repo_create',
     'semantic_repo_delete',
@@ -119,6 +120,7 @@ test('apply: 21 工具 + 1 SkillProvider + 1 系统提示段落，覆盖资产�
   assert.match(prompt, /data_table_list/);
   assert.match(prompt, /只读/);
   assert.match(prompt, /knowledge_item_list/);
+  assert.match(prompt, /knowledge_item_create/);
   assert.match(prompt, /知识项以语义库为维度管理/);
   for (const removed of [
     'list_repos', 'make_ppt', 'make_illustration_report', 'workspace_files', 'US Equity', 'data-analysis',
@@ -236,6 +238,8 @@ test('OAuth 回调在 WebServer 路由认证前被拦截；注册 HTML 与数据
     '/api/ai-dashboard/skills/databases',
     '/api/ai-dashboard/skills/tables',
     '/api/ai-dashboard/skills/knowledge-items',
+    '/api/ai-dashboard/skills/knowledge-item-register',
+    '/api/ai-dashboard/skills/knowledge-item-upload',
   ]) {
     assert.ok(state.fetchRoutes.some((route) => route.path === path), `应注册 ${path}`);
   }

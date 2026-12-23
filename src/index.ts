@@ -26,7 +26,8 @@ const PROMPT = `## AI 数据看板
 用户要查看、创建、修改或删除语义库时，使用 semantic_repo_list / semantic_repo_detail / semantic_repo_create / semantic_repo_update / semantic_repo_delete。列表可用 repoType 与分页；更新至少传 name 或 desc 之一；删除前先确认 repoId 并向用户确认，删除是软删且可能因已发布/已分享被拒绝。
 数据广场语义库（repoType=install / repoId 以 market- 开头）只支持查看详情与知识项，不支持编辑和删除；不要对其调用 semantic_repo_update 或 semantic_repo_delete。
 用户要管理数据连接时，先用 data_connection_engines 查看引擎与参数字段，再用 data_connection_list / data_connection_detail / data_connection_create / data_connection_update / data_connection_delete / data_connection_verify。connectionId 必填；params 的字段结构按引擎描述准备，密码等敏感信息只提交给平台，绝不在回复中复述；引擎变更等高风险操作可传 confirm=true；删除前先确认连接未被语义库引用。
-用户要看语义库下的知识项时，使用 knowledge_item_list（repoId 必填，可按 keyword 过滤）。知识项以语义库为维度管理，不要按数据连接维度管理；开放文档未提供知识项的创建/更新/删除 action，不要编造这些写操作。如果要查看数据连接下的数据库/表元数据，可使用 data_database_list / data_table_list（只读，parentPath 用数据库节点的 path）；平台开放接口不支持建库、删库、改表等 DDL。
+用户要看语义库下的知识项时，使用 knowledge_item_list（repoId 必填，可按 keyword 过滤）。知识项以语义库为维度管理，不要按数据连接维度管理；开放文档没有通用的知识项 CRUD action，更新/删除不要编造，创建走下面的数据连接导入或文件上传。如果要查看数据连接下的数据库/表元数据，可使用 data_database_list / data_table_list（只读，parentPath 用数据库节点的 path）；平台开放接口不支持建库、删库、改表等 DDL。
+用户要创建知识项时：可从已有数据连接把表导入语义库，调用 knowledge_item_create（repoId、connectionId、tableIds，内部 action=datasource_register）；页面也支持上传文件到指定语义库创建知识项（multipart file_upload）。两者都是非幂等写操作，失败后不要直接原样重试；上传文件前先确认语义库 ID。
 执行写操作前确认目标 ID，完成后返回关键结果与 ID；鉴权失败按下方登录流程处理。
 
 ### HTML 看板
@@ -260,6 +261,8 @@ export function apply(ctx: Context, config: DomeryConfig): void {
         { path: `${SKILLS_API_PREFIX}/databases`, methods: ['GET'], name: 'databases' },
         { path: `${SKILLS_API_PREFIX}/tables`, methods: ['GET'], name: 'tables' },
         { path: `${SKILLS_API_PREFIX}/knowledge-items`, methods: ['GET'], name: 'knowledge-items' },
+        { path: `${SKILLS_API_PREFIX}/knowledge-item-register`, methods: ['POST'], name: 'knowledge-item-register' },
+        { path: `${SKILLS_API_PREFIX}/knowledge-item-upload`, methods: ['POST'], name: 'knowledge-item-upload' },
       ];
       for (const route of skillsRoutes) {
         scoped.effect(() => {
