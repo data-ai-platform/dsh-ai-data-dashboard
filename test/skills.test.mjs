@@ -139,7 +139,9 @@ test('normalizeEngines：支持引擎表单结构、auth 分组与对象映射',
         authTypes: ['PASSWORD'],
         defaultPort: 3306,
         fields: [
-          { key: 'host', label: 'Host', type: 'STRING', required: true, defaultValue: null },
+          { key: 'host', label: 'Host', type: 'STRING', required: true, defaultValue: null, validation: {
+            maxLength: 255, pattern: '^[^\\s:/]+$',
+          } },
           { key: 'port', label: 'Port', type: 'INT', defaultValue: '3306' },
           { key: 'ssl', label: 'SSL', type: 'BOOL', defaultValue: 'true' },
         ],
@@ -162,6 +164,10 @@ test('normalizeEngines：支持引擎表单结构、auth 分组与对象映射',
   assert.deepEqual(mysql.authTypes, ['PASSWORD']);
   assert.equal(mysql.fields.find((field) => field.key === 'port')?.type, 'INT');
   assert.equal(mysql.fields.find((field) => field.key === 'ssl')?.type, 'BOOL');
+  assert.deepEqual(mysql.fields.find((field) => field.key === 'host')?.validation, {
+    maxLength: 255,
+    pattern: '^[^\\s:/]+$',
+  });
   assert.equal(mysql.auth[0].label, '账号密码');
   assert.equal(mysql.auth[0].fields.find((field) => field.key === 'password')?.secret, true);
 

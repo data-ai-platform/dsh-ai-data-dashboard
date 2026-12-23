@@ -68,6 +68,12 @@ export interface EngineField {
   tips: string;
   advanced: boolean;
   secret: boolean;
+  validation?: {
+    maxLength?: number;
+    min?: number;
+    max?: number;
+    pattern?: string;
+  };
 }
 
 export interface EngineAuth {
@@ -452,6 +458,17 @@ export function normalizeEngineField(raw: unknown, fallbackKey = ''): EngineFiel
   const field = asRecord(raw);
   const key = firstString(field, ['key', 'name', 'field', 'fieldName', 'code', 'id']) || fallbackKey;
   const label = firstString(field, ['label', 'title', 'displayName', 'desc']) || key;
+  const validationRaw = asRecord(field.validation);
+  const maxLength = firstNumber(validationRaw, ['maxLength', 'max_length']);
+  const min = firstNumber(validationRaw, ['min', 'minValue', 'minimum']);
+  const max = firstNumber(validationRaw, ['max', 'maxValue', 'maximum']);
+  const pattern = firstString(validationRaw, ['pattern', 'regex', 'regexp']);
+  const validation = {
+    ...(maxLength !== undefined ? { maxLength } : {}),
+    ...(min !== undefined ? { min } : {}),
+    ...(max !== undefined ? { max } : {}),
+    ...(pattern !== '' ? { pattern } : {}),
+  };
   return {
     key,
     label,
@@ -463,6 +480,7 @@ export function normalizeEngineField(raw: unknown, fallbackKey = ''): EngineFiel
     tips: firstString(field, ['tips', 'tip', 'description', 'help', 'remark']),
     advanced: firstBoolean(field, ['advanced', 'isAdvanced']) ?? false,
     secret: firstBoolean(field, ['secret', 'isSecret', 'password']) ?? false,
+    ...(Object.keys(validation).length > 0 ? { validation } : {}),
   };
 }
 

@@ -214,6 +214,9 @@
     "knowledgeFieldsEmpty": "平台未返回该知识项的字段详情",
     "knowledgeFieldName": "字段名",
     "knowledgeFieldType": "类型",
-    "knowledgeFieldDescription": "描述"
+    "knowledgeFieldDescription": "描述",
+    "validationFieldMaxLength": "{name} 长度不能超过 {max} 个字符",
+    "validationFieldRange": "{name} 必须在 {min} 到 {max} 之间",
+    "validationFieldPattern": "{name} 格式不正确"
   }
 }

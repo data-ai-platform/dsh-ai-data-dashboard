@@ -822,6 +822,44 @@ function fieldDefault(field: EngineField): unknown {
   return field.defaultValue;
 }
 
+function fieldValidationMessage(field: EngineField, value: unknown, t: Translate): string {
+  const validation = field.validation;
+  if (!validation) return '';
+  if (value === undefined || value === null || value === '') return '';
+  if (validation.maxLength !== undefined && String(value).length > validation.maxLength) {
+    return t('validationFieldMaxLength', { name: field.label, max: validation.maxLength });
+  }
+  if (field.type === 'INT') {
+    const number = Number(value);
+    if (Number.isFinite(number)) {
+      if (validation.min !== undefined && number < validation.min) {
+        return t('validationFieldRange', {
+          name: field.label,
+          min: validation.min,
+          max: validation.max ?? '∞',
+        });
+      }
+      if (validation.max !== undefined && number > validation.max) {
+        return t('validationFieldRange', {
+          name: field.label,
+          min: validation.min ?? '-∞',
+          max: validation.max,
+        });
+      }
+    }
+  }
+  if (validation.pattern) {
+    try {
+      if (!new RegExp(validation.pattern).test(String(value))) {
+        return `${t('validationFieldPattern', { name: field.label })}${field.tips ? `：${field.tips}` : ''}`;
+      }
+    } catch {
+      // 平台返回了非法正则时不让本地校验阻塞提交。
+    }
+  }
+  return '';
+}
+
 function defaultParams(fields: EngineField[], existing: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = { ...existing };
   for (const field of fields) {
@@ -959,7 +997,11 @@ function ConnectionDialog({
             builtParams[field.key] = number;
           } else if (field.type === 'BOOL') {
             builtParams[field.key] = Boolean(value);
+          } else {
+            builtParams[field.key] = value;
           }
+          const validationError = fieldValidationMessage(field, builtParams[field.key], t);
+          if (validationError) return { error: validationError };
         }
       } else {
         let parsed: unknown;
@@ -1250,6 +1292,10 @@ function ConnectionField({
       ? (mode === 'edit' ? t('connSecretEditPlaceholder') : t('connSecretCreatePlaceholder'))
       : undefined
   );
+  const validationError = fieldValidationMessage(field, value, t);
+  const errorNode = validationError
+    ? <span role="alert" style={{ color: colors.error, fontSize: 11.5, lineHeight: '17px' }}>{validationError}</span>
+    : null;
 
   if (field.type === 'BOOL') {
     return (
@@ -1277,6 +1323,7 @@ function ConnectionField({
         <select style={styles.select} value={String(value ?? '')} onChange={(event) => onChange(event.target.value)}>
           {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
         </select>
+        {errorNode}
       </Field>
     );
   }
@@ -1290,6 +1337,7 @@ function ConnectionField({
           placeholder={placeholder}
           onChange={(event) => onChange(event.target.value)}
         />
+        {errorNode}
       </Field>
     );
   }
@@ -1302,8 +1350,9 @@ function ConnectionField({
         value={value === undefined || value === null ? '' : String(value)}
         placeholder={placeholder}
         autoComplete="off"
-        onChange={(event) => onChange(field.type === 'INT' ? event.target.value : event.target.value)}
+        onChange={(event) => onChange(event.target.value)}
       />
+      {errorNode}
     </Field>
   );
 }

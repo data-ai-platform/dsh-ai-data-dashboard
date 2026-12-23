@@ -214,6 +214,9 @@
     "knowledgeFieldsEmpty": "The platform did not return field details for this item",
     "knowledgeFieldName": "Field",
     "knowledgeFieldType": "Type",
-    "knowledgeFieldDescription": "Description"
+    "knowledgeFieldDescription": "Description",
+    "validationFieldMaxLength": "{name} must be at most {max} characters",
+    "validationFieldRange": "{name} must be between {min} and {max}",
+    "validationFieldPattern": "{name} has an invalid format"
   }
 }
