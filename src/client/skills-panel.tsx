@@ -2655,13 +2655,6 @@ export function SkillsPanel({
                 >
                   {t('knowledgeRegisterButton')}
                 </button>
-                <button
-                  type="button"
-                  style={styles.outlineButton}
-                  onClick={() => setKnowledgeCreateDialog('upload')}
-                >
-                  {t('knowledgeUploadButton')}
-                </button>
               </>
             )}
             <button
