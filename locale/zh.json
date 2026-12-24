@@ -109,7 +109,7 @@
     "tabRepos": "语义库",
     "tabConnections": "数据连接",
     "reposTitle": "语义库",
-    "reposHint": "管理数据平台上的语义库；支持新建、查看详情、修改名称/描述与删除（软删）。",
+    "reposHint": "管理你的语义库；支持新建、查看详情、修改名称/描述与删除。",
     "repoCreateButton": "新建语义库",
     "reposEmpty": "还没有语义库。点击「新建语义库」创建第一个。",
     "repoTypeLabel": "类型",

@@ -109,7 +109,7 @@
     "tabRepos": "Semantic libraries",
     "tabConnections": "Connections",
     "reposTitle": "Semantic libraries",
-    "reposHint": "Manage semantic libraries on the data platform: create, inspect, rename/update description, and delete (soft delete).",
+    "reposHint": "Manage your semantic libraries: create, inspect, rename/update description, and delete.",
     "repoCreateButton": "New semantic library",
     "reposEmpty": "No semantic libraries yet. Use “New semantic library” to create one.",
     "repoTypeLabel": "Type",
