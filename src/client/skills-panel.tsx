@@ -748,7 +748,14 @@ function repoTypeLabel(type: string, t: Translate): string {
 
 function formatTime(value: string): string {
   if (!value) return '';
-  const date = new Date(value);
+  const text = value.trim();
+  let date: Date;
+  if (/^\d{10,13}$/.test(text)) {
+    const timestamp = Number(text);
+    date = new Date(text.length === 10 ? timestamp * 1000 : timestamp);
+  } else {
+    date = new Date(text);
+  }
   if (Number.isNaN(date.getTime())) return value;
   try {
     return date.toLocaleString();
