@@ -137,7 +137,7 @@
     "repoDeleteBody": "确定删除语义库「{name}」吗？库下知识项会一并软删，且可能无法恢复；已发布或已分享的库会被平台拒绝。",
     "validationNameRequired": "名称不能为空",
     "connectionsTitle": "数据连接",
-    "connectionsHint": "管理自己的数据连接；列表和详情不会返回密码。",
+    "connectionsHint": "管理自己的数据连接。",
     "connectionsEmpty": "还没有数据连接。点击「新建数据连接」按引擎表单配置。",
     "connCreateButton": "新建数据连接",
     "connSearchPlaceholder": "按名称搜索数据连接",

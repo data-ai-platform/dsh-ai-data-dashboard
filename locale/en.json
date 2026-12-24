@@ -137,7 +137,7 @@
     "repoDeleteBody": "Delete semantic library “{name}”? Its items will also be soft-deleted and may not be recoverable; published or shared libraries may be rejected.",
     "validationNameRequired": "Name is required",
     "connectionsTitle": "Data connections",
-    "connectionsHint": "Manage your data connections. Passwords are never returned by list or detail APIs.",
+    "connectionsHint": "Manage your data connections.",
     "connectionsEmpty": "No data connections yet. Use “New data connection” to configure one.",
     "connCreateButton": "New data connection",
     "connSearchPlaceholder": "Search connections by name",
