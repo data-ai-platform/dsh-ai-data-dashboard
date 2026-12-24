@@ -2411,7 +2411,12 @@ export function SkillsPanel({
                 type="button"
                 role="tab"
                 aria-selected={isActive}
-                style={{ ...styles.tab, ...(isActive ? styles.tabActive : {}) }}
+                style={{
+                  ...styles.tab,
+                  borderBottom: `2px solid ${isActive ? colors.brand : 'transparent'}`,
+                  color: isActive ? colors.text : colors.muted,
+                  fontWeight: isActive ? 600 : 400,
+                }}
                 onClick={() => {
                   setRepoType(type);
                   setRepoPage(1);
