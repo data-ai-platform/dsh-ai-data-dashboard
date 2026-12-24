@@ -78,7 +78,7 @@
 
 在 DSH 的 **插件 → 添加插件** 中安装打包后的 `.tgz`，或指向本项目目录。安装后启用，并在插件页完成数据平台登录（OAuth 或个人 Token）。
 
-> 如果同时启用旧的 `dsh-ai-html-dashboard`，两者都会注册 HTML 工具与面板，建议只启用本插件以避免重复。
+> 如果同时启用独立的 `dsh-ai-html-report`（原 `dsh-ai-html-dashboard`），两者都会注册 `html_dashboard_*` 工具、`data-report-html` 技能、报告样式选择器和 `tool.call.toolview` slot，建议只启用本插件以避免重复。
 
 ## 开发与测试
 
