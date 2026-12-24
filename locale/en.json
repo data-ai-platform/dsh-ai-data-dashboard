@@ -191,7 +191,7 @@
     "tabKnowledge": "Knowledge items",
     "repoViewItems": "Knowledge items",
     "knowledgeTitle": "Knowledge items",
-    "knowledgeHint": "View knowledge items by semantic library; items belong to libraries, not data connections.",
+    "knowledgeHint": "Manage your knowledge items",
     "knowledgeLibraryLabel": "Semantic library",
     "knowledgeLibraryPlaceholder": "No semantic libraries",
     "knowledgeItemsTitle": "Knowledge items",
