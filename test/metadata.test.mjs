@@ -244,6 +244,11 @@ test('数据资产管理界面：四个页签、双语 CRUD 文案与 Skills 路
   assert.match(client, /validationFieldPattern/);
   assert.match(client, /function ConnectionExplorer/);
   assert.match(client, /function KnowledgeRegisterDialog/);
+  assert.doesNotMatch(client, /repoIdLabel|knowledgeColId/, '语义库与知识项界面不应展示 ID 标签');
+  assert.equal(client.includes('{repo.repoId}</span>'), false, '语义库列表不应展示 repoId');
+  assert.equal(client.includes("{item.itemId || '—'}"), false, '知识项列表不应展示 itemId');
+  assert.equal(client.includes('{detail.repo.repoId}</span>'), false, '语义库详情不应展示 repoId');
+  assert.equal(client.includes("{knowledgeDetail.itemId || '—'}"), false, '知识项详情不应展示 itemId');
   assert.match(client, /\/api\/ai-dashboard\/skills\//);
   const host = readFileSync(join(root, 'src/index.ts'), 'utf8')
     + readFileSync(join(root, 'src/skills-tools.ts'), 'utf8');

@@ -2429,11 +2429,12 @@ export function SkillsPanel({
                   <span style={styles.badge}>{repoTypeLabel(repo.repoType, t)}</span>
                 </div>
                 {repo.description && <p style={styles.desc}>{repo.description}</p>}
-                <div style={styles.meta}>
-                  <span style={styles.mono}>{repo.repoId}</span>
-                  {repo.owner && <span>{t('repoOwner', { owner: repo.owner })}</span>}
-                  {repo.updatedAt && <span>{t('repoUpdated', { time: formatTime(repo.updatedAt) })}</span>}
-                </div>
+                {(repo.owner || repo.updatedAt) && (
+                  <div style={styles.meta}>
+                    {repo.owner && <span>{t('repoOwner', { owner: repo.owner })}</span>}
+                    {repo.updatedAt && <span>{t('repoUpdated', { time: formatTime(repo.updatedAt) })}</span>}
+                  </div>
+                )}
               </div>
               <div style={styles.actions}>
                 <button
@@ -2751,19 +2752,17 @@ export function SkillsPanel({
               <>
                 <div style={{ ...styles.hint, marginTop: 8 }}>{t('knowledgeCount', { total: visibleItems.length })}</div>
                 <div style={{ marginTop: 8, border: `1px solid ${colors.border}`, borderRadius: 8, overflow: 'hidden' }}>
-                  <div style={{ ...styles.tableHead, gridTemplateColumns: 'minmax(150px, 1.2fr) minmax(120px, 1fr) minmax(160px, 1.4fr) auto' }}>
+                  <div style={{ ...styles.tableHead, gridTemplateColumns: 'minmax(150px, 1.2fr) minmax(160px, 1.4fr) auto' }}>
                     <span>{t('knowledgeColName')}</span>
-                    <span>{t('knowledgeColId')}</span>
                     <span>{t('knowledgeColDescription')}</span>
                     <span />
                   </div>
                   {visibleItems.map((item) => (
                     <div
                       key={`${item.itemId}:${item.name}`}
-                      style={{ ...styles.tableRow, gridTemplateColumns: 'minmax(150px, 1.2fr) minmax(120px, 1fr) minmax(160px, 1.4fr) auto' }}
+                      style={{ ...styles.tableRow, gridTemplateColumns: 'minmax(150px, 1.2fr) minmax(160px, 1.4fr) auto' }}
                     >
                       <span style={{ fontWeight: 500, wordBreak: 'break-word' }}>{item.name}</span>
-                      <span style={{ ...styles.mono, color: colors.muted }}>{item.itemId || '—'}</span>
                       <span style={{ color: colors.muted, wordBreak: 'break-word' }}>{item.description || '—'}</span>
                       <span style={{ textAlign: 'end' }}>
                         <button
@@ -2848,7 +2847,6 @@ export function SkillsPanel({
           {detail.error && <div role="alert" style={styles.errorBox}>{detail.error}</div>}
           {detail.kind === 'repo' && detail.repo && !detail.loading && (
             <div>
-              <DetailRow label={t('repoIdLabel')} mono>{detail.repo.repoId}</DetailRow>
               <DetailRow label={t('repoNameLabel')}>{detail.repo.name}</DetailRow>
               <DetailRow label={t('repoDescLabel')}>{detail.repo.description || '—'}</DetailRow>
               <DetailRow label={t('repoTypeLabel')}>{repoTypeLabel(detail.repo.repoType, t)}</DetailRow>
@@ -2913,7 +2911,6 @@ export function SkillsPanel({
           wide
         >
           <DetailRow label={t('knowledgeColName')}>{knowledgeDetail.name}</DetailRow>
-          <DetailRow label={t('knowledgeColId')} mono>{knowledgeDetail.itemId || '—'}</DetailRow>
           <DetailRow label={t('knowledgeColDescription')}>{knowledgeDetail.description || '—'}</DetailRow>
           <DetailRow label={t('knowledgeFieldCount')}>{String(knowledgeDetail.fields.length)}</DetailRow>
           <div style={{ marginTop: 14 }}>
