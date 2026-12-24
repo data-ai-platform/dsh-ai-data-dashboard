@@ -1759,7 +1759,6 @@ function ConnectionExplorer({
     items: [], loading: false, error: '',
   });
   const [selectedTableIds, setSelectedTableIds] = useState<string[]>([]);
-  const [fieldTableKey, setFieldTableKey] = useState('');
   const [tableKeyword, setTableKeyword] = useState('');
   const [repos, setRepos] = useState<{ items: SemanticRepo[]; loading: boolean; error: string }>({
     items: [], loading: false, error: '',
@@ -1826,13 +1825,11 @@ function ConnectionExplorer({
     if (!selectedDb) {
       setTables({ items: [], loading: false, error: '' });
       setSelectedTableIds([]);
-      setFieldTableKey('');
       return undefined;
     }
     const controller = new AbortController();
     setTables((current) => ({ ...current, loading: true, error: '' }));
     setSelectedTableIds([]);
-    setFieldTableKey('');
     void skillsQuery<unknown>('tables', {
       connectionId: connection.connectionId,
       ...(selectedDb.path.length > 0 ? { parentPath: JSON.stringify(selectedDb.path) } : {}),
@@ -1945,59 +1942,33 @@ function ConnectionExplorer({
         <div style={{ border: `1px solid ${colors.border}`, borderRadius: 8, overflow: 'hidden', maxHeight: 320, overflowY: 'auto' }}>
           {filteredTables.map((table) => {
             const checked = selectedTableIds.includes(table.tableName);
-            const showFields = fieldTableKey === table.key;
             return (
-              <div key={table.key} style={{ borderBottom: `1px solid ${colors.border}` }}>
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '7px 10px', fontSize: 12.5 }}>
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => toggleTable(table.tableName)}
-                    style={{ marginTop: 3 }}
-                  />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ ...styles.mono, fontWeight: 500 }}>{table.tableName}</span>
-                    {table.type && <span style={{ ...styles.badge, marginInlineStart: 6 }}>{table.type}</span>}
-                    {table.comment && (
-                      <span style={{ display: 'block', color: colors.muted, wordBreak: 'break-word' }}>{table.comment}</span>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    style={styles.outlineButton}
-                    onClick={() => setFieldTableKey(showFields ? '' : table.key)}
-                  >
-                    {showFields ? t('commonClose') : t('connExplorerFields')}
-                  </button>
-                </div>
-                {showFields && (
-                  <div style={{ padding: '0 10px 9px 34px' }}>
-                    {table.fields.length === 0 ? (
-                      <div style={styles.hint}>{t('connExplorerFieldsEmpty')}</div>
-                    ) : (
-                      <div style={{ border: `1px solid ${colors.border}`, borderRadius: 6, overflow: 'hidden' }}>
-                        {table.fields.map((field, index) => (
-                          <div
-                            key={`${field.name}:${index}`}
-                            style={{
-                              display: 'grid',
-                              gridTemplateColumns: 'minmax(100px, 1fr) 90px minmax(120px, 1.4fr)',
-                              gap: 8,
-                              padding: '4px 8px',
-                              borderBottom: index < table.fields.length - 1 ? `1px solid ${colors.border}` : 'none',
-                              fontSize: 12,
-                            }}
-                          >
-                            <span style={styles.mono}>{field.name}</span>
-                            <span>{field.type || '—'}</span>
-                            <span style={{ color: colors.muted }}>{field.description || '—'}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
+              <label
+                key={table.key}
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 8,
+                  padding: '7px 10px',
+                  borderBottom: `1px solid ${colors.border}`,
+                  fontSize: 12.5,
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() => toggleTable(table.tableName)}
+                  style={{ marginTop: 3 }}
+                />
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ ...styles.mono, fontWeight: 500 }}>{table.tableName}</span>
+                  {table.type && <span style={{ ...styles.badge, marginInlineStart: 6 }}>{table.type}</span>}
+                  {table.comment && (
+                    <span style={{ display: 'block', color: colors.muted, wordBreak: 'break-word' }}>{table.comment}</span>
+                  )}
+                </span>
+              </label>
             );
           })}
         </div>
