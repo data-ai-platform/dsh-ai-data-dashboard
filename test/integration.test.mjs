@@ -230,6 +230,7 @@ test('OAuth 回调在 WebServer 路由认证前被拦截；注册 HTML 与数据
   assert.ok(state.fetchRoutes.some((route) => route.path === '/api/ai-dashboard/oauth/login'));
   assert.ok(state.fetchRoutes.some((route) => route.path === '/api/ai-dashboard/locale'));
   assert.ok(state.fetchRoutes.some((route) => route.path === '/api/ai-dashboard/artifact/html'));
+  assert.ok(state.fetchRoutes.some((route) => route.path === '/api/ai-dashboard/dashboard-sql'));
   assert.ok(state.fetchRoutes.some((route) => route.path === '/api/ai-dashboard/artifacts'));
   assert.ok(state.fetchRoutes.some((route) => route.path === '/api/ai-dashboard/knowledge-base'));
   for (const path of [

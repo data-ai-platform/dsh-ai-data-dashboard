@@ -21,6 +21,7 @@
   - 已有结论：`html_dashboard_generate` 传 `conclusion`，结论后自动拼接「请使用这个结论生成动态HTML看板，并将产物的详细路径写到结论中」。
   - 只有问题/需求：传 `question` 与 `repo_ids`，自动拼接「请使用所选知识库分析并生成动态HTML看板，并将产物的详细路径写到结论中」，由数据平台基于所选知识库分析并生成看板。
   - 两种方式都会传 `tool_info`：`{ tool_name: 'html-dashboard', html_style_name, tool_code: 3 }`，并支持轮询、产物定位与侧边栏预览、报告样式选择器、OAuth 登录/个人 Token。
+  - **DSH 预览的数据查询**：每次读取 HTML 产物后，插件自动把旧的数据平台查询 `fetch('/external/knowledge-workshop/query/execute_dashboard_sql', ...)` 替换为同源路由 `/api/ai-dashboard/dashboard-sql`，并将请求包成 `{ action: 'execute_dashboard_sql', params: {...} }`。Host 侧使用插件 token 调用开放接口的 `execute_dashboard_sql` action；沙箱 iframe 通过注入的 `postMessage` 桥完成查询，无需数据平台浏览器的登录 Cookie。
 - **聊天框知识库选择器**：聊天输入框下方新增「知识库」多选选择器（与报告样式并排），选择结果按当前会话保存；`html_dashboard_generate` 会自动把选中的全部语义库作为 `repo_info: [{ type: 'table_repo', values: [repoId, ...] }]` 传给数据平台。也可通过工具参数 `repo_ids` / `repo_id` 显式指定。Agent 在用户未选知识库时会先调用 `semantic_repo_list` 拉取列表、推荐相关语义库并等待确认。
 
 > 补充：`data_database_list` / `data_table_list` 仍作为 Agent 工具保留，用于查询数据连接下的数据库与表元数据；它们不属于知识项，也不在主面板的「知识项」页中按连接维度管理。开放接口不支持建库/删库/改表等 DDL。
@@ -68,6 +69,7 @@
 - 平台 `semantic_repo_list` 在部分环境对 `repoType=all` 误返回空列表；插件检测到后会改为查询 `user`（我的）与 `install`（数据广场）两个分组并合并去重，因此「全部」也能看到这两类语义库。
 - 知识项列表使用平台只读 `repo_list`（`need_item_detail: true`），按语义库 `repo_id` 聚合 `items` 及其 `fields`；页面「详情」与 `knowledge_item_list` 均按语义库维度展示。
 - 知识项创建：`knowledge-item-register` 路由调用 `datasource_register`（`repoId` + `datasourceConnectionId` + `tables`，可能耗时到分钟级，非幂等）；`knowledge-item-upload` 路由转发 multipart 到 `open/file_upload`（单次 ≤ 25MB）。
+- 看板查询：`POST /api/ai-dashboard/dashboard-sql` 校验 `queryId`、`sql` / `sqlTemplate`、`dashboardId`、`assetId`、`params`、`forceRefresh` 后转发为平台 `execute_dashboard_sql` action；HTML 预览每次读取时自动完成地址与请求信封改写。
 - `params` 中命中 `password` / `secret` / `token` / `credential` / `privateKey` / `accessKey` / `apiKey` 等字段会在返回浏览器和 Agent 前剔除；详情仅显示 `hasPassword`/`passwordSet` 状态。
 - 浏览器侧路由位于 `/api/ai-dashboard/skills/*`，注册在 DSH 的 `connection.fetch` 上，仅本机会话所有者可访问；写请求会校验同源与 `application/json`。
 - token 只保存在 Host 端 `tokenFile`（默认 `~/.dsh/ai-dashboard/token`），不会下发给浏览器。

@@ -594,6 +594,83 @@ function artifactTargetFromTab(info: SidebarTabInfo): ArtifactPreviewTarget | un
   return { conversationId, artifactType: 'html', fileName };
 }
 
+type ArtifactSqlMessage = {
+  source?: unknown;
+  type?: unknown;
+  id?: unknown;
+  body?: unknown;
+};
+
+/**
+ * 预览 HTML 运行在 opaque-origin sandbox iframe 中，不能直接带 DSH 登录态访问同源 API。
+ * 注入的桥会把 execute_dashboard_sql 请求 postMessage 到这里，由宿主页面同源转发，
+ * 再把 JSON 响应回传给 iframe。
+ */
+function ArtifactPreviewFrame({
+  src,
+  title,
+  style,
+}: {
+  src: string;
+  title: string;
+  style: CSSProperties;
+}) {
+  const frameRef = useRef<HTMLIFrameElement>(null);
+
+  useEffect(() => {
+    async function handleMessage(event: MessageEvent) {
+      const frame = frameRef.current;
+      if (!frame || event.source !== frame.contentWindow) return;
+      const data = event.data as ArtifactSqlMessage | null;
+      if (!data
+        || data.source !== 'ai-dashboard-preview'
+        || data.type !== 'execute-dashboard-sql'
+        || typeof data.id !== 'string'
+        || !data.id
+        || typeof data.body !== 'string') return;
+
+      let status = 502;
+      let body = '';
+      try {
+        const response = await fetch('/api/ai-dashboard/dashboard-sql', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: data.body,
+          credentials: 'same-origin',
+        });
+        status = response.status;
+        body = await response.text();
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        body = JSON.stringify({
+          code: 502,
+          message,
+          data: { success: false, errorMsg: message },
+        });
+      }
+      frame.contentWindow?.postMessage({
+        source: 'ai-dashboard-host',
+        type: 'execute-dashboard-sql:result',
+        id: data.id,
+        status,
+        body,
+      }, '*');
+    }
+
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, []);
+
+  return <iframe
+    ref={frameRef}
+    title={title}
+    src={src}
+    sandbox="allow-scripts allow-popups allow-forms"
+    referrerPolicy="no-referrer"
+    style={style}
+  />;
+}
+
 function ArtifactTabBody({ useTabInfo, t }: SidebarTabProps) {
   const target = artifactTargetFromTab(useTabInfo());
 
@@ -622,11 +699,10 @@ function ArtifactTabBody({ useTabInfo, t }: SidebarTabProps) {
       <a style={outlineButton} href={platformUrl} target="_blank" rel="noreferrer">{t('artifactOpenInPlatform')}</a>
     </div>
     <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-      <iframe
+      <ArtifactPreviewFrame
+        key={`${target.conversationId}:${target.fileName}`}
         title={target.fileName}
         src={htmlSrc}
-        sandbox="allow-scripts allow-popups allow-forms"
-        referrerPolicy="no-referrer"
         style={{ width: '100%', height: '100%', border: 0, display: 'block', background: '#fff' }}
       />
     </div>
@@ -1234,12 +1310,10 @@ function ArtifactsPage({ t, active = true }: { t: Translate; active?: boolean })
               {t('artifactOpenInPlatform')}
             </a>}
           </div>
-          <iframe
+          <ArtifactPreviewFrame
             key={artifactTabKey(current)}
             title={artifactTitle(current)}
             src={`/api/ai-dashboard/artifact/html?conversationId=${encodeURIComponent(current.conversationId)}&fileName=${encodeURIComponent(current.fileName)}`}
-            sandbox="allow-scripts allow-popups allow-forms"
-            referrerPolicy="no-referrer"
             style={{ flex: 1, width: '100%', minHeight: 0, border: 0, display: 'block', background: '#fff' }}
           />
         </div>

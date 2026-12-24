@@ -254,9 +254,23 @@ test('makeDomeryApi: action/params 请求格式与 Bearer 头', async () => {
     params: { conversation_id: 'c-9' },
   });
 
+  const sqlParams = {
+    queryId: 'summary_metrics',
+    assetId: ['market-1'],
+    sqlTemplate: "SELECT COUNT(*) FROM t WHERE date >= '{{start_date}}'",
+    params: { start_date: '2026-11-24' },
+    sql: "SELECT COUNT(*) FROM t WHERE date >= '2026-11-24'",
+    forceRefresh: true,
+  };
+  await api.executeDashboardSql(sqlParams);
+  assert.deepEqual(calls[3].body, {
+    action: 'execute_dashboard_sql',
+    params: sqlParams,
+  });
+
   // token 校验使用新开放接口的轻量只读列表。
   await api.verifyToken();
-  assert.deepEqual(calls[3].body, {
+  assert.deepEqual(calls[4].body, {
     action: 'semantic_repo_list',
     params: { pageNo: 1, pageSize: 1 },
   });

@@ -8,6 +8,7 @@ import {
   normalizeWorkspaceFiles,
   type DomeryWorkspaceFile,
 } from './fragment.ts';
+import { rewriteDashboardSqlHtml } from './dashboard-sql.ts';
 
 /** 只预览 HTML 产物：从数据平台取回 HTML 原文，由同源 iframe 加载。 */
 const PREVIEW_CACHE_TTL_MS = 10 * 60 * 1000;
@@ -121,7 +122,8 @@ export async function handleDomeryArtifactHtml(
     const cached = cacheGet(htmlCache, key);
     const html = cached ?? (await (async () => {
       const bytes = await loadHtmlBytes(config, conversationId, fileName, request.signal);
-      const text = new TextDecoder('utf-8').decode(bytes);
+      // 每次读取产物后统一改写 SQL fetch，并把桥接脚本注入预览 HTML。
+      const text = rewriteDashboardSqlHtml(new TextDecoder('utf-8').decode(bytes));
       cacheSet(htmlCache, key, text);
       return text;
     })());

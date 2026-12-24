@@ -8,6 +8,7 @@ import { handleDomeryArtifactsApi } from './artifacts-store.ts';
 import {
   handleDomeryArtifactHtml,
 } from './artifact-preview.ts';
+import { DASHBOARD_SQL_ROUTE, handleDashboardSql } from './dashboard-sql.ts';
 import { domerySkillProvider } from './skill.ts';
 import { domeryTools, normalizeToolLocale, type ToolLocale } from './tools.ts';
 import { dashboardSkillsTools } from './skills-tools.ts';
@@ -325,7 +326,7 @@ export function apply(ctx: Context, config: DomeryConfig): void {
         return () => { void dispose(); };
       }, 'ai-dashboard.knowledge-base-api');
 
-     scoped.effect(() => {
+      scoped.effect(() => {
         const dispose = scoped.connection.fetch.register({
           path: '/api/ai-dashboard/artifact/html',
           methods: ['GET'],
@@ -334,6 +335,17 @@ export function apply(ctx: Context, config: DomeryConfig): void {
         });
         return () => { void dispose(); };
       }, 'ai-dashboard.artifact-html');
+
+      scoped.effect(() => {
+        const dispose = scoped.connection.fetch.register({
+          path: DASHBOARD_SQL_ROUTE,
+          methods: ['POST'],
+          requestBody: 'buffered',
+          // 预览 HTML 通过宿主转发到这里，再由 Host 调用平台 execute_dashboard_sql action。
+          fetch: (request) => handleDashboardSql(config, request),
+        });
+        return () => { void dispose(); };
+      }, 'ai-dashboard.dashboard-sql-api');
 
       scoped.effect(() => {
         const dispose = scoped.connection.fetch.register({

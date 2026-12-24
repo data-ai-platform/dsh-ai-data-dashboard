@@ -29,6 +29,16 @@ const FILES = [
   { name: 'deck.pptx', type: 'file', isLeaf: true, fileUrl: 'https://files.test/deck.pptx' },
 ];
 
+const REPORT_HTML = `<!doctype html><html><head><title>报告</title></head><body>
+<script>
+fetch('/external/knowledge-workshop/query/execute_dashboard_sql', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ sql: req.sql, queryId: req.queryId, params: req.params }),
+  credentials: 'include'
+});
+</script></body></html>`;
+
 function fakeServer(bodies = {}, files = FILES) {
   return async (url) => {
     const target = String(url);
@@ -60,7 +70,7 @@ test.beforeEach(() => {
   globalThis.fetch = async (url, init) => {
     if (String(url) === 'https://files.test/report.html') fileFetches += 1;
     return fakeServer({
-      'https://files.test/report.html': { body: '<html><body>报告</body></html>', type: 'text/html' },
+      'https://files.test/report.html': { body: REPORT_HTML, type: 'text/html' },
       'https://files.test/deck.pptx': { body: new Uint8Array([80, 75, 3, 4]), type: 'application/octet-stream' },
     })(url, init);
   };
@@ -70,16 +80,23 @@ test.after(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-test('HTML 预览：从数据平台取回 HTML 原文，按同源路由返回并缓存', async () => {
+test('HTML 预览：从数据平台取回 HTML 原文，自动改写看板 SQL fetch 并缓存', async () => {
   const first = await handleDomeryArtifactHtml(config, htmlRequest());
   assert.equal(first.status, 200);
   assert.equal(first.headers.get('content-type'), 'text/html; charset=utf-8');
-  assert.match(await first.text(), /报告/);
+  const firstHtml = await first.text();
+  assert.match(firstHtml, /报告/);
+  assert.equal(firstHtml.includes('/external/knowledge-workshop/query/execute_dashboard_sql'), false);
+  assert.match(firstHtml, /fetch\('\/api\/ai-dashboard\/dashboard-sql'/);
+  assert.match(firstHtml, /action:\s*'execute_dashboard_sql'/);
+  assert.match(firstHtml, /data-dsh-dashboard-sql-bridge/);
   assert.equal(fileFetches, 1);
 
   const second = await handleDomeryArtifactHtml(config, htmlRequest());
   assert.equal(second.status, 200);
-  assert.match(await second.text(), /报告/);
+  const secondHtml = await second.text();
+  assert.match(secondHtml, /报告/);
+  assert.equal(secondHtml, firstHtml);
   assert.equal(fileFetches, 1, '同一会话和文件应命中缓存');
 });
 

@@ -60,6 +60,8 @@ export interface DomeryApi {
   newConversation(params: NewConversationParams): Promise<DomeryResult>;
   listMessages(conversationId: string): Promise<DomeryResult>;
   workspaceFiles(conversationId: string): Promise<DomeryResult>;
+  /** 执行动态看板 SQL（OpenAPI action：execute_dashboard_sql）。 */
+  executeDashboardSql(params: Record<string, unknown>): Promise<DomeryResult>;
   /** 语义库 CRUD（OpenAPI action：semantic_repo_*）。 */
   semanticRepoList(params?: Record<string, unknown>): Promise<DomeryResult>;
   semanticRepoDetail(repoId: string): Promise<DomeryResult>;
@@ -262,6 +264,7 @@ export function makeDomeryApi(
     workspaceFiles: (conversationId) => request('workspace_files', {
       conversation_id: conversationId,
     }),
+    executeDashboardSql: (params) => request('execute_dashboard_sql', params),
     semanticRepoList: async (params = {}) => {
       const requestedType = typeof params.repoType === 'string' && params.repoType.trim()
         ? params.repoType.trim()

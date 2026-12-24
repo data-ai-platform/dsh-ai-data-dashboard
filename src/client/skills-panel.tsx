@@ -597,7 +597,6 @@ export function PlatformAccountBar({
         }} />
         {loginStatusText(state, t)}
       </span>
-      <span style={{ color: colors.muted }}>· {t('dashboardAccountHint')}</span>
       {pending ? (
         <a style={styles.outlineButton} href={state?.authorizeUrl} target="_blank" rel="noopener noreferrer">
           {t('loginOpenAuthorize')}
