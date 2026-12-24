@@ -1,4 +1,4 @@
-# AI 数据看板（dsh-ai-dashboard）
+# AI 数据看板（dsh-ai-data-dashboard）
 
 基于 `dsh-ai-html-dashboard` 改造的 DeepSeek Harness 插件：在保留「分析结论 → 动态 HTML 看板」能力的同时，接入数据平台开放接口，支持管理**语义库**、**知识项**与**数据连接**。
 

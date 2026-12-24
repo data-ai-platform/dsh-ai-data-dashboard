@@ -10,6 +10,25 @@ function readJson(path) {
   return JSON.parse(readFileSync(join(root, path), 'utf8'));
 }
 
+test('插件包名为 dsh-ai-data-dashboard，并与 patch 和客户端模块 ID 一致', () => {
+  const manifest = readJson('package.json');
+  assert.equal(manifest.name, 'dsh-ai-data-dashboard');
+  const lock = readJson('package-lock.json');
+  assert.equal(lock.name, 'dsh-ai-data-dashboard');
+  assert.equal(lock.packages[''].name, 'dsh-ai-data-dashboard');
+  assert.match(
+    readFileSync(join(root, 'cordis.patch.yml'), 'utf8'),
+    /name:\s*'dsh-ai-data-dashboard'/,
+  );
+  assert.match(
+    readFileSync(join(root, 'tsdown.config.ts'), 'utf8'),
+    /PLUGIN_ID = 'dsh-ai-data-dashboard'/,
+  );
+  const source = readFileSync(join(root, 'src/client/index.tsx'), 'utf8');
+  assert.match(source, /plugins\.bundle\.config', key: 'dsh-ai-data-dashboard'/);
+  assert.match(source, /plugins\.bundle\.activation', key: 'dsh-ai-data-dashboard'/);
+});
+
 test('插件介绍：locale meta、详情文档与动图齐全', () => {
   const manifest = readJson('package.json');
   assert.equal(manifest.files.includes('locale'), true);

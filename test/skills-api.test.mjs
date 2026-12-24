@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createSkillsApiHandler, SKILLS_API_PREFIX } from '../src/skills-api.ts';
 
-const dir = await mkdtemp(join(tmpdir(), 'dsh-ai-dashboard-api-'));
+const dir = await mkdtemp(join(tmpdir(), 'dsh-ai-data-dashboard-api-'));
 const tokenFile = join(dir, 'token');
 const config = {
   apiUrl: 'https://example.test/skills',

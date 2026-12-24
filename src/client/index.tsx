@@ -2024,7 +2024,7 @@ export function apply(ctx: ClientContext): void {
   // 避免同一 package 在 plugins.bundle.config 上出现两个同优先级注册。
   const pluginConfigSlots = ctx.slots as unknown as PluginConfigSlots;
   pluginConfigSlots.inject('plugins.bundle.config', () => pluginConfigSlots.register(
-    { name: 'plugins.bundle.config', key: 'dsh-ai-dashboard', locale: LOCALE_NAMESPACE },
+    { name: 'plugins.bundle.config', key: 'dsh-ai-data-dashboard', locale: LOCALE_NAMESPACE },
     (props) => <DomeryAccountSettings
       t={props.t}
       getLocaleId={() => {
@@ -2040,7 +2040,7 @@ export function apply(ctx: ClientContext): void {
   // 从列表或详情页启用插件后，未登录就给出登录入口；已登录会自动收起。
   const activationSlots = ctx.slots as unknown as PluginActivationSlots;
   activationSlots.inject('plugins.bundle.activation', () => activationSlots.register(
-    { name: 'plugins.bundle.activation', key: 'dsh-ai-dashboard', locale: LOCALE_NAMESPACE },
+    { name: 'plugins.bundle.activation', key: 'dsh-ai-data-dashboard', locale: LOCALE_NAMESPACE },
     (props) => <DomeryLoginPrompt
       t={props.t}
       onDismiss={props.onDismiss}

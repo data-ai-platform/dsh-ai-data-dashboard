@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { dashboardSkillsTools } from '../src/skills-tools.ts';
 
-const dir = await mkdtemp(join(tmpdir(), 'dsh-ai-dashboard-tools-'));
+const dir = await mkdtemp(join(tmpdir(), 'dsh-ai-data-dashboard-tools-'));
 const tokenFile = join(dir, 'token');
 const config = {
   apiUrl: 'https://example.test/skills',
