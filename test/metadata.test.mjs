@@ -64,14 +64,16 @@ test('插件介绍：locale meta、详情文档与动图齐全', () => {
     const match = /^!\[(.+)\]\((.+)\)$/u.exec(lines[0]);
     assert.ok(match, `${meta.detail} 应该只有一行 Markdown 图片`);
     assert.ok(match[1].trim().length > 0);
-    assert.equal(match[2], 'dashboard-3x2-swapped.png');
+    assert.equal(match[2], 'dsh-detail-preview.svg');
   }
 
-  const png = readFileSync(join(root, 'docs/dashboard-3x2-swapped.png'));
-  assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
-  assert.equal(png.readUInt32BE(16), 4096);
-  assert.equal(png.readUInt32BE(20), 3539);
-  assert.ok(png.length <= 5 * 1024 * 1024, 'detail image must fit the Host 5 MiB limit');
+  const svg = readFileSync(join(root, 'docs/dsh-detail-preview.svg'), 'utf8');
+  assert.match(svg, /^<svg\b/);
+  assert.match(svg, /width="640"/);
+  assert.match(svg, /height="300"/);
+  assert.match(svg, /viewBox="0 0 640 300"/);
+  assert.ok(Buffer.byteLength(svg) <= 1024 * 1024, 'detail image should stay within the 1 MiB recommendation');
+  assert.equal(svg.includes('<script'), false);
   assert.equal(existsSync(join(root, 'docs/preview.svg')), false);
 });
 

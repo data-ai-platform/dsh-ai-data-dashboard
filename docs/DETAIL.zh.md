@@ -1,1 +1,1 @@
-![AI 数据看板插件预览：语义库、数据连接、数据项与 HTML 看板](dashboard-3x2-swapped.png)
+![AI 数据看板插件预览：语义库、数据连接、数据项与 HTML 看板](dsh-detail-preview.svg)
