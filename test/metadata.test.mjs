@@ -47,6 +47,7 @@ test('插件介绍：locale meta、详情文档与动图齐全', () => {
   ]);
   assert.deepEqual(manifest.dshx.contributes.skills, ['data-report-html']);
 
+  const detailImage = { zh: 'previews/domery-gallery-zh.webp', en: 'previews/domery-gallery-en.webp' };
   for (const [locale, detail] of [['zh', 'docs/DETAIL.zh.md'], ['en', 'docs/DETAIL.md']]) {
     const meta = readJson(`locale/${locale}.json`).meta;
     assert.equal(typeof meta.title, 'string');
@@ -64,16 +65,19 @@ test('插件介绍：locale meta、详情文档与动图齐全', () => {
     const match = /^!\[(.+)\]\((.+)\)$/u.exec(lines[0]);
     assert.ok(match, `${meta.detail} 应该只有一行 Markdown 图片`);
     assert.ok(match[1].trim().length > 0);
-    assert.equal(match[2], 'dsh-detail-preview.svg');
+    assert.equal(match[2], detailImage[locale]);
   }
 
-  const svg = readFileSync(join(root, 'docs/dsh-detail-preview.svg'), 'utf8');
-  assert.match(svg, /^<svg\b/);
-  assert.match(svg, /width="640"/);
-  assert.match(svg, /height="300"/);
-  assert.match(svg, /viewBox="0 0 640 300"/);
-  assert.ok(Buffer.byteLength(svg) <= 1024 * 1024, 'detail image should stay within the 1 MiB recommendation');
-  assert.equal(svg.includes('<script'), false);
+  for (const file of ['docs/previews/domery-gallery-en.webp', 'docs/previews/domery-gallery-zh.webp']) {
+    const webp = readFileSync(join(root, file));
+    assert.equal(webp.subarray(0, 4).toString(), 'RIFF');
+    assert.equal(webp.subarray(8, 12).toString(), 'WEBP');
+    assert.equal(webp[20], 0x2f, 'expected VP8L lossless image');
+    const bits = webp.readUInt32LE(21);
+    assert.equal((bits & 0x3fff) + 1, 1900);
+    assert.equal(((bits >> 14) & 0x3fff) + 1, 1078);
+    assert.ok(webp.length <= 1024 * 1024, 'detail image should stay within the 1 MiB recommendation');
+  }
   assert.equal(existsSync(join(root, 'docs/preview.svg')), false);
 });
 
