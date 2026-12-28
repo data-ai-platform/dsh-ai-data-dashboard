@@ -196,7 +196,7 @@ test('handleDashboardSql：兼容扁平 body，拒绝跨站、缺参数、错误
     sqlRequest({ queryId: 'q1', sql: 'SELECT 1' }),
   );
   assert.equal(noToken.status, 401);
-  assert.match((await noToken.json()).message, /还没有登录/);
+  assert.equal((await noToken.json()).message, '请点击下方按钮登录');
   assert.equal(fetchCalled, 1, '校验失败的请求不应调用数据平台');
 });
 

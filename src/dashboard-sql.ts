@@ -227,7 +227,7 @@ export async function handleDashboardSql(
     }
     const token = await readToken(config);
     if (!token) {
-      return errorResponse(401, '还没有登录数据平台。请先在插件页登录，或保存个人 Token 后重试。');
+      return errorResponse(401, '请点击下方按钮登录');
     }
     const api = makeDomeryApi({
       apiUrl: config.apiUrl,

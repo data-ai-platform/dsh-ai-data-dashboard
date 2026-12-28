@@ -62,6 +62,7 @@ test('无 token 时返回 401 NO_TOKEN，且不会调用平台', async () => {
   assert.equal(response.status, 401);
   const body = await json(response);
   assert.equal(body.error.code, 'NO_TOKEN');
+  assert.equal(body.error.message, '请点击下方按钮登录');
   assert.equal(requestLog.length, 0);
 });
 

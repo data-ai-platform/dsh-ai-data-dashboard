@@ -175,7 +175,7 @@ export function createSkillsApiHandler(config: DomeryConfig) {
       const query = url.searchParams;
       const token = await readToken(config);
       if (!token) {
-        return fail(401, 'NO_TOKEN', '还没有登录数据平台。请先在插件页登录，或保存个人 Token 后重试。');
+        return fail(401, 'NO_TOKEN', '请点击下方按钮登录');
       }
       const api = makeDomeryApi({
         apiUrl: config.apiUrl,
