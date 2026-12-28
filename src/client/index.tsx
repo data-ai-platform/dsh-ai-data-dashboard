@@ -29,7 +29,12 @@ import {
   subscribeArtifactEntryRequests,
 } from '../artifact-entry.ts';
 import { DynamicReportControl, type DynamicReportControlProps } from './dynamic-report.tsx';
-import { LoginEntryButton, PlatformAccountBar, SkillsPanel } from './skills-panel.tsx';
+import {
+  LoginEntryButton,
+  PLATFORM_SIGNED_IN_EVENT,
+  PlatformAccountBar,
+  SkillsPanel,
+} from './skills-panel.tsx';
 import zhLocale from '../../locale/zh.json';
 import enLocale from '../../locale/en.json';
 
@@ -1311,6 +1316,11 @@ function ArtifactsPage({ t, active = true }: { t: Translate; active?: boolean })
     getArtifactEntryRequest,
     getArtifactEntryRequest,
   );
+  useEffect(() => {
+    const onSignedIn = () => setReload((value) => value + 1);
+    window.addEventListener(PLATFORM_SIGNED_IN_EVENT, onSignedIn);
+    return () => window.removeEventListener(PLATFORM_SIGNED_IN_EVENT, onSignedIn);
+  }, []);
 
   useEffect(() => {
     if (!active) return undefined;

@@ -344,13 +344,20 @@ test('未登录错误态统一带「去登录」入口', () => {
   assert.match(panel, /export function LoginEntryButton/);
   assert.match(panel, /function ErrorNotice/);
   assert.match(panel, /function isLoginRequiredMessage/);
-  assert.match(panel, /openLoginEntry\(\)/);
+  assert.match(panel, /async function openPlatformLoginUrl\(\): Promise<boolean>/);
+  assert.match(panel, /platformLoginApi\('start'\)/);
+  assert.match(panel, /window\.open\(result\.authorizeUrl, '_blank', 'noopener,noreferrer'\)/);
+  assert.match(panel, /void openPlatformLoginUrl\(\)\.then/);
+  assert.doesNotMatch(panel, /openLoginEntry\(\)/);
   assert.match(panel, /onlyWhenSignedOut\?: boolean/);
   assert.match(panel, /<ErrorNotice error=\{repos\.error\}/);
   assert.match(panel, /<ErrorNotice error=\{connections\.error\}/);
   assert.match(panel, /<ErrorNotice error=\{knowledgeLibs\.error\}/);
   assert.match(panel, /<ErrorNotice error=\{knowledgeItems\.error\}/);
   assert.match(panel, /loginRequiredMessages/);
+  assert.match(panel, /window\.dispatchEvent\(new Event\(PLATFORM_SIGNED_IN_EVENT\)\)/);
+  assert.match(panel, /addEventListener\(PLATFORM_SIGNED_IN_EVENT, onSignedIn\)/);
+  assert.match(source, /addEventListener\(PLATFORM_SIGNED_IN_EVENT, onSignedIn\)/);
 });
 
 test('报告风格文案：中文界面用中文名，英文界面用英文名', () => {

@@ -33,10 +33,12 @@ import {
   type VerifyResult,
 } from '../skills.ts';
 import { classifyMessage } from '../fragment.ts';
-import { openLoginEntry } from '../login-entry.ts';
 import { invalidateSemanticRepoCache } from '../repo-cache.ts';
 
 export type Translate = (key: string, params?: Record<string, unknown>) => string;
+
+/** 登录状态从「未登录」变为「已登录」时广播，供侧边栏页面自动重新拉取数据。 */
+export const PLATFORM_SIGNED_IN_EVENT = 'ai-dashboard:platform-signed-in';
 
 const REPO_PAGE_SIZE = 20;
 
@@ -585,6 +587,31 @@ function usePlatformLogin(getLocaleId?: () => string | undefined) {
   return { state, error, starting, startLogin, recheck: () => { void check(); } };
 }
 
+/** 直接打开 OAuth 授权页，不离开当前侧边栏，也不跳转到插件详情页。 */
+async function openPlatformLoginUrl(): Promise<boolean> {
+  const desktop = 'dshDesktop' in window;
+  const tab = desktop ? null : window.open('about:blank', '_blank');
+  if (tab) tab.opener = null;
+  try {
+    const result = await platformLoginApi('start');
+    if (!result.authorizeUrl) {
+      tab?.close();
+      return false;
+    }
+    if (desktop) {
+      window.open(result.authorizeUrl, '_blank', 'noopener,noreferrer');
+    } else if (tab && !tab.closed) {
+      tab.location.replace(result.authorizeUrl);
+    } else {
+      window.open(result.authorizeUrl, '_blank', 'noopener,noreferrer');
+    }
+    return true;
+  } catch {
+    tab?.close();
+    return false;
+  }
+}
+
 export function PlatformAccountBar({
   t,
   getLocaleId,
@@ -596,6 +623,15 @@ export function PlatformAccountBar({
   onlyWhenSignedOut?: boolean;
 }) {
   const { state, error, starting, startLogin } = usePlatformLogin(getLocaleId);
+  const signedIn = state?.signedIn === true;
+  const previousSignedIn = useRef<boolean | undefined>(undefined);
+  useEffect(() => {
+    const previous = previousSignedIn.current;
+    previousSignedIn.current = signedIn;
+    if (previous === false && signedIn) {
+      window.dispatchEvent(new Event(PLATFORM_SIGNED_IN_EVENT));
+    }
+  }, [signedIn]);
   if (onlyWhenSignedOut && (!state || state.signedIn)) return null;
   const pending = state?.status === 'pending' && !!state.authorizeUrl;
   return (
@@ -721,13 +757,24 @@ function NoticeBar({ notice, onClose, t }: { notice: { tone: 'ok' | 'error'; tex
 
 /** 统一的「去登录」入口：点击后跳到插件详情页的账号设置。 */
 export function LoginEntryButton({ t, style }: { t: Translate; style?: CSSProperties }) {
+  const [starting, setStarting] = useState(false);
+  const [failed, setFailed] = useState(false);
   return (
     <button
       type="button"
-      style={{ ...styles.outlineButton, ...style }}
-      onClick={() => { openLoginEntry(); }}
+      style={{ ...styles.outlineButton, ...style, ...(starting ? { opacity: 0.6 } : {}) }}
+      disabled={starting}
+      onClick={() => {
+        if (starting) return;
+        setStarting(true);
+        setFailed(false);
+        void openPlatformLoginUrl().then((started) => {
+          if (!started) setFailed(true);
+          setStarting(false);
+        });
+      }}
     >
-      {t('goLogin')}
+      {starting ? t('loginStarting') : failed ? t('loginFailed') : t('goLogin')}
     </button>
   );
 }
@@ -2172,6 +2219,7 @@ export function SkillsPanel({
     map: Record<string, KnowledgeItem[]>; loading: boolean; error: string;
   }>({ map: {}, loading: false, error: '' });
   const [knowledgeReload, setKnowledgeReload] = useState(0);
+  const [authRevision, setAuthRevision] = useState(0);
   const [itemKeywordInput, setItemKeywordInput] = useState('');
   const [itemKeyword, setItemKeyword] = useState('');
   const [knowledgeDetail, setKnowledgeDetail] = useState<KnowledgeItem>();
@@ -2187,6 +2235,12 @@ export function SkillsPanel({
     kind: 'repo' | 'connection'; loading: boolean; error: string; repo?: SemanticRepo; conn?: DataConnection;
   }>();
   const detailSeq = useRef(0);
+
+  useEffect(() => {
+    const onSignedIn = () => setAuthRevision((value) => value + 1);
+    window.addEventListener(PLATFORM_SIGNED_IN_EVENT, onSignedIn);
+    return () => window.removeEventListener(PLATFORM_SIGNED_IN_EVENT, onSignedIn);
+  }, []);
 
   useEffect(() => {
     if (!active || section !== 'repos') return undefined;
@@ -2213,7 +2267,7 @@ export function SkillsPanel({
         setRepos((current) => ({ ...current, loading: false, error: errorMessage(reason) }));
       });
     return () => controller.abort();
-  }, [active, section, repoType, repoPage, reposReload]);
+  }, [active, section, repoType, repoPage, reposReload, authRevision]);
 
   useEffect(() => {
     if (!active) return undefined;
@@ -2229,7 +2283,7 @@ export function SkillsPanel({
         setConnections((current) => ({ ...current, loading: false, error: errorMessage(reason) }));
       });
     return () => controller.abort();
-  }, [active, connKeyword, connectionsReload]);
+  }, [active, connKeyword, connectionsReload, authRevision]);
 
   useEffect(() => {
     if (!active || section !== 'knowledge') return undefined;
@@ -2249,7 +2303,7 @@ export function SkillsPanel({
         setKnowledgeLibs((current) => ({ ...current, loading: false, error: errorMessage(reason) }));
       });
     return () => controller.abort();
-  }, [active, section, knowledgeReload]);
+  }, [active, section, knowledgeReload, authRevision]);
 
   useEffect(() => {
     if (!active || section !== 'knowledge') return undefined;
@@ -2269,7 +2323,7 @@ export function SkillsPanel({
         setKnowledgeItems((current) => ({ ...current, loading: false, error: errorMessage(reason) }));
       });
     return () => controller.abort();
-  }, [active, section, knowledgeReload]);
+  }, [active, section, knowledgeReload, authRevision]);
 
   useEffect(() => {
     if (knowledgeLibs.items.length === 0) return;
