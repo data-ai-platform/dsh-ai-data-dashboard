@@ -32,6 +32,9 @@ import {
   type TableNode,
   type VerifyResult,
 } from '../skills.ts';
+import { classifyMessage } from '../fragment.ts';
+import { openLoginEntry } from '../login-entry.ts';
+import { invalidateSemanticRepoCache } from '../repo-cache.ts';
 
 export type Translate = (key: string, params?: Record<string, unknown>) => string;
 
@@ -375,9 +378,19 @@ class ApiRequestError extends Error {
   }
 }
 
+const loginRequiredMessages = new Set<string>();
+
 function errorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
+  const message = error instanceof Error ? error.message : String(error);
+  if (error instanceof ApiRequestError
+    && (error.status === 401 || error.code === 'NO_TOKEN' || error.code === 'DOMERY_AUTH')) {
+    loginRequiredMessages.add(message);
+  }
+  return message;
+}
+
+function isLoginRequiredMessage(message: string): boolean {
+  return loginRequiredMessages.has(message) || classifyMessage(message) === 'auth';
 }
 
 async function skillsRequest<T>(
@@ -575,11 +588,15 @@ function usePlatformLogin(getLocaleId?: () => string | undefined) {
 export function PlatformAccountBar({
   t,
   getLocaleId,
+  onlyWhenSignedOut = false,
 }: {
   t: Translate;
   getLocaleId?: () => string | undefined;
+  /** 只在未登录、授权过期或等待授权时显示（用于侧栏预览等没有固定账号栏的页面）。 */
+  onlyWhenSignedOut?: boolean;
 }) {
   const { state, error, starting, startLogin } = usePlatformLogin(getLocaleId);
+  if (onlyWhenSignedOut && (!state || state.signedIn)) return null;
   const pending = state?.status === 'pending' && !!state.authorizeUrl;
   return (
     <div style={styles.accountBar} aria-label={t('accountLabel')}>
@@ -597,7 +614,7 @@ export function PlatformAccountBar({
         }} />
         {loginStatusText(state, t)}
       </span>
-      {pending ? (
+      {state?.signedIn ? null : pending ? (
         <a style={styles.outlineButton} href={state?.authorizeUrl} target="_blank" rel="noopener noreferrer">
           {t('loginOpenAuthorize')}
         </a>
@@ -612,7 +629,7 @@ export function PlatformAccountBar({
             ? t('loginChecking')
             : starting
               ? t('loginStarting')
-              : state.signedIn ? t('loginReauthorize') : t('loginSignIn')}
+              : t('loginSignIn')}
         </button>
       )}
       {error && (
@@ -696,7 +713,47 @@ function NoticeBar({ notice, onClose, t }: { notice: { tone: 'ok' | 'error'; tex
       }}
     >
       <span style={{ minWidth: 0, wordBreak: 'break-word' }}>{notice.text}</span>
+      {notice.tone === 'error' && isLoginRequiredMessage(notice.text) && <LoginEntryButton t={t} />}
       <button type="button" style={{ ...styles.button, flex: 'none' }} onClick={onClose}>{t('commonDismiss')}</button>
+    </div>
+  );
+}
+
+/** 统一的「去登录」入口：点击后跳到插件详情页的账号设置。 */
+export function LoginEntryButton({ t, style }: { t: Translate; style?: CSSProperties }) {
+  return (
+    <button
+      type="button"
+      style={{ ...styles.outlineButton, ...style }}
+      onClick={() => { openLoginEntry(); }}
+    >
+      {t('goLogin')}
+    </button>
+  );
+}
+
+/** 错误提示；鉴权失败时附带「去登录」入口，业务失败保持原样。 */
+function ErrorNotice({
+  error,
+  t,
+  style,
+  children,
+}: {
+  error: string;
+  t: Translate;
+  style?: CSSProperties;
+  children?: ReactNode;
+}) {
+  const needsLogin = isLoginRequiredMessage(error);
+  return (
+    <div role="alert" style={{ ...styles.errorBox, ...style }}>
+      <div style={{ minWidth: 0, wordBreak: 'break-word' }}>{error}</div>
+      {(children || needsLogin) && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+          {children}
+          {needsLogin && <LoginEntryButton t={t} />}
+        </div>
+      )}
     </div>
   );
 }
@@ -823,7 +880,7 @@ function RepoDialog({
             placeholder={t('repoDescPlaceholder')}
           />
         </Field>
-        {error && <div role="alert" style={styles.errorBox}>{error}</div>}
+        {error && <ErrorNotice error={error} t={t} />}
         <div style={styles.modalFoot}>
           <button type="button" style={styles.outlineButton} onClick={onClose} disabled={busy}>{t('commonCancel')}</button>
           <button type="submit" style={styles.primaryButton} disabled={busy}>
@@ -1211,12 +1268,11 @@ function ConnectionDialog({
 
         {enginesLoading && <div style={{ ...styles.hint, marginBottom: 10 }}>{t('connEnginesLoading')}</div>}
         {enginesError && (
-          <div style={{ ...styles.errorBox, marginBottom: 12 }}>
-            {enginesError}
-            <button type="button" style={{ ...styles.outlineButton, marginInlineStart: 8 }} onClick={onRetryEngines}>
+          <ErrorNotice error={enginesError} t={t} style={{ marginBottom: 12 }}>
+            <button type="button" style={styles.outlineButton} onClick={onRetryEngines}>
               {t('commonRetry')}
             </button>
-          </div>
+          </ErrorNotice>
         )}
         {selectedEngine?.auth.find((item) => item.type === authType)?.tips && (
           <div style={{ ...styles.hint, marginBottom: 10 }}>{selectedEngine.auth.find((item) => item.type === authType)?.tips}</div>
@@ -1294,8 +1350,8 @@ function ConnectionDialog({
             </span>
           </div>
         )}
-        {testError && <div role="alert" style={{ ...styles.errorBox, marginTop: 10 }}>{testError}</div>}
-        {error && <div role="alert" style={{ ...styles.errorBox, marginTop: 10 }}>{error}</div>}
+        {testError && <ErrorNotice error={testError} t={t} style={{ marginTop: 10 }} />}
+        {error && <ErrorNotice error={error} t={t} style={{ marginTop: 10 }} />}
 
         <div style={styles.modalFoot}>
           <div style={{ marginInlineEnd: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -1525,6 +1581,9 @@ function KnowledgeRegisterDialog({
             {result.failList.map((item) => (
               <div key={item.tableId}>{item.tableId || '—'}：{item.errorMsg || '—'}</div>
             ))}
+            {result.failList.some((item) => isLoginRequiredMessage(item.errorMsg || '')) && (
+              <div style={{ marginTop: 8 }}><LoginEntryButton t={t} /></div>
+            )}
           </div>
         )}
         <div style={styles.modalFoot}>
@@ -1583,8 +1642,8 @@ function KnowledgeRegisterDialog({
                 </select>
               </Field>
             </div>
-            {dbs.error && <div role="alert" style={{ ...styles.errorBox, marginBottom: 10 }}>{dbs.error}</div>}
-            {tables.error && <div role="alert" style={{ ...styles.errorBox, marginBottom: 10 }}>{tables.error}</div>}
+            {dbs.error && <ErrorNotice error={dbs.error} t={t} style={{ marginBottom: 10 }} />}
+            {tables.error && <ErrorNotice error={tables.error} t={t} style={{ marginBottom: 10 }} />}
             {!selectedDb && !dbs.loading && dbs.items.length > 0 && (
               <div style={{ ...styles.hint, marginBottom: 10 }}>{t('knowledgeRegisterSelectDatabase')}</div>
             )}
@@ -1641,7 +1700,7 @@ function KnowledgeRegisterDialog({
             )}
           </>
         )}
-        {error && <div role="alert" style={{ ...styles.errorBox, marginTop: 10 }}>{error}</div>}
+        {error && <ErrorNotice error={error} t={t} style={{ marginTop: 10 }} />}
         <div style={styles.modalFoot}>
           <button type="button" style={styles.outlineButton} onClick={onClose} disabled={busy}>{t('commonCancel')}</button>
           {connections.length > 0 && (
@@ -1728,7 +1787,7 @@ function KnowledgeUploadDialog({
             onChange={(event) => setDescription(event.target.value)}
           />
         </Field>
-        {error && <div role="alert" style={styles.errorBox}>{error}</div>}
+        {error && <ErrorNotice error={error} t={t} />}
         <div style={styles.modalFoot}>
           <button type="button" style={styles.outlineButton} onClick={onClose} disabled={busy}>{t('commonCancel')}</button>
           <button type="submit" style={styles.primaryButton} disabled={busy}>
@@ -1933,8 +1992,8 @@ function ConnectionExplorer({
           />
         </Field>
       </div>
-      {databases.error && <div role="alert" style={{ ...styles.errorBox, marginBottom: 10 }}>{databases.error}</div>}
-      {tables.error && <div role="alert" style={{ ...styles.errorBox, marginBottom: 10 }}>{tables.error}</div>}
+      {databases.error && <ErrorNotice error={databases.error} t={t} style={{ marginBottom: 10 }} />}
+      {tables.error && <ErrorNotice error={tables.error} t={t} style={{ marginBottom: 10 }} />}
       {!tables.loading && !tables.error && filteredTables.length === 0 && (
         <div style={{ ...styles.hint, marginBottom: 10 }}>{t('connExplorerTablesEmpty')}</div>
       )}
@@ -1976,7 +2035,7 @@ function ConnectionExplorer({
       <div style={{ marginTop: 8, ...styles.hint }}>
         {t('connExplorerSelectedCount', { count: selectedTableIds.length })}
       </div>
-      {repos.error && <div role="alert" style={{ ...styles.errorBox, marginTop: 10 }}>{repos.error}</div>}
+      {repos.error && <ErrorNotice error={repos.error} t={t} style={{ marginTop: 10 }} />}
       {!repos.loading && !repos.error && repos.items.length === 0 && (
         <div style={{ ...styles.empty, marginTop: 10 }}>
           <div>{t('connExplorerNeedRepo')}</div>
@@ -2005,7 +2064,7 @@ function ConnectionExplorer({
           </button>
         </div>
       )}
-      {error && <div role="alert" style={{ ...styles.errorBox, marginTop: 10 }}>{error}</div>}
+      {error && <ErrorNotice error={error} t={t} style={{ marginTop: 10 }} />}
       {result && (
         <div style={{ marginTop: 10 }}>
           <div style={{ fontSize: 12.5, color: result.failCount > 0 ? colors.error : colors.success }}>
@@ -2019,6 +2078,9 @@ function ConnectionExplorer({
               {result.failList.map((item) => (
                 <div key={item.tableId}>{item.tableId || '—'}：{item.errorMsg || '—'}</div>
               ))}
+              {result.failList.some((item) => isLoginRequiredMessage(item.errorMsg || '')) && (
+                <div style={{ marginTop: 8 }}><LoginEntryButton t={t} /></div>
+              )}
             </div>
           )}
         </div>
@@ -2059,7 +2121,7 @@ function ConfirmDialog({
   return (
     <Modal title={title} onClose={onClose} t={t}>
       <p style={{ margin: '0 0 12px', fontSize: 13, lineHeight: '20px', color: colors.muted }}>{message}</p>
-      {error && <div role="alert" style={styles.errorBox}>{error}</div>}
+      {error && <ErrorNotice error={error} t={t} />}
       <div style={styles.modalFoot}>
         <button type="button" style={styles.outlineButton} onClick={onClose} disabled={busy}>{t('commonCancel')}</button>
         <button type="button" style={styles.dangerButton} onClick={() => { void confirm(); }} disabled={busy}>
@@ -2076,12 +2138,14 @@ export function SkillsPanel({
   section,
   active,
   onSectionChange,
+  onGoConversation,
 }: {
   t: Translate;
   getLocaleId?: () => string | undefined;
   section: 'repos' | 'connections' | 'knowledge';
   active: boolean;
   onSectionChange?: (section: 'repos' | 'connections' | 'knowledge') => void;
+  onGoConversation?: (repoId: string) => void;
 }) {
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string }>();
   const [repos, setRepos] = useState<{
@@ -2232,7 +2296,10 @@ export function SkillsPanel({
     }
   }, [engines.loading, engines.loaded]);
 
-  const reloadRepos = () => setReposReload((value) => value + 1);
+  const reloadRepos = () => {
+    invalidateSemanticRepoCache();
+    setReposReload((value) => value + 1);
+  };
   const reloadConnections = () => setConnectionsReload((value) => value + 1);
 
   function openEngineDialog(mode: 'create' | 'edit', conn?: DataConnection) {
@@ -2398,56 +2465,67 @@ export function SkillsPanel({
             );
           })}
         </div>
-        {repos.error && <div role="alert" style={{ ...styles.errorBox, marginBottom: 10 }}>{repos.error}</div>}
+        {repos.error && <ErrorNotice error={repos.error} t={t} style={{ marginBottom: 10 }} />}
         {repos.loading && repos.items.length === 0 && <div style={{ ...styles.empty, marginBottom: 10 }}>{t('commonLoading')}</div>}
         {!repos.loading && !repos.error && repos.items.length === 0 && (
           <div style={styles.empty}>{t('reposEmpty')}</div>
         )}
         {repos.items.map((repo) => (
-          <div key={repo.repoId} style={styles.itemCard}>
-            <div style={styles.between}>
-              <div style={{ minWidth: 0 }}>
-                <div style={styles.row}>
-                  <strong style={{ fontSize: 14, wordBreak: 'break-word' }}>{repo.name}</strong>
-                  <span style={styles.badge}>{repoTypeLabel(repo.repoType, t)}</span>
-                </div>
-                {repo.description && <p style={styles.desc}>{repo.description}</p>}
-                {(repo.owner || repo.updatedAt) && (
-                  <div style={styles.meta}>
-                    {repo.owner && <span>{t('repoOwner', { owner: repo.owner })}</span>}
-                    {repo.updatedAt && <span>{t('repoUpdated', { time: formatTime(repo.updatedAt) })}</span>}
-                  </div>
-                )}
+          <div
+            key={repo.repoId}
+            style={{ ...styles.itemCard, display: 'flex', flexDirection: 'column', gap: 10 }}
+          >
+            <div style={{ minWidth: 0 }}>
+              <div style={styles.row}>
+                <strong style={{ fontSize: 14, wordBreak: 'break-word' }}>{repo.name}</strong>
+                <span style={styles.badge}>{repoTypeLabel(repo.repoType, t)}</span>
               </div>
-              <div style={styles.actions}>
+              {repo.description && <p style={styles.desc}>{repo.description}</p>}
+              {(repo.owner || repo.updatedAt) && (
+                <div style={styles.meta}>
+                  {repo.owner && <span>{t('repoOwner', { owner: repo.owner })}</span>}
+                  {repo.updatedAt && <span>{t('repoUpdated', { time: formatTime(repo.updatedAt) })}</span>}
+                </div>
+              )}
+            </div>
+            <div style={{ ...styles.actions, justifyContent: 'flex-start', width: '100%' }}>
+              {onGoConversation && (
                 <button
                   type="button"
-                  style={styles.outlineButton}
-                  onClick={() => {
-                    setKnowledgeLibId(repo.repoId);
-                    onSectionChange?.('knowledge');
-                  }}
+                  style={styles.primaryButton}
+                  title={t('repoGoConversationHint')}
+                  onClick={() => onGoConversation(repo.repoId)}
                 >
-                  {t('repoViewItems')}
+                  {t('repoGoConversation')}
                 </button>
-                <button type="button" style={styles.outlineButton} onClick={() => { void openRepoDetail(repo); }}>
-                  {t('commonDetail')}
-                </button>
-                {repo.repoType !== 'install' && (
-                  <>
-                    <button type="button" style={styles.outlineButton} onClick={() => setRepoDialog({ mode: 'edit', repo })}>
-                      {t('commonEdit')}
-                    </button>
-                    <button
-                      type="button"
-                      style={{ ...styles.outlineButton, color: colors.error }}
-                      onClick={() => setConfirmDelete({ kind: 'repo', id: repo.repoId, name: repo.name })}
-                    >
-                      {t('commonDelete')}
-                    </button>
-                  </>
-                )}
-              </div>
+              )}
+              <button
+                type="button"
+                style={styles.outlineButton}
+                onClick={() => {
+                  setKnowledgeLibId(repo.repoId);
+                  onSectionChange?.('knowledge');
+                }}
+              >
+                {t('repoViewItems')}
+              </button>
+              <button type="button" style={styles.outlineButton} onClick={() => { void openRepoDetail(repo); }}>
+                {t('commonDetail')}
+              </button>
+              {repo.repoType !== 'install' && (
+                <>
+                  <button type="button" style={styles.outlineButton} onClick={() => setRepoDialog({ mode: 'edit', repo })}>
+                    {t('commonEdit')}
+                  </button>
+                  <button
+                    type="button"
+                    style={{ ...styles.outlineButton, color: colors.error }}
+                    onClick={() => setConfirmDelete({ kind: 'repo', id: repo.repoId, name: repo.name })}
+                  >
+                    {t('commonDelete')}
+                  </button>
+                </>
+              )}
             </div>
           </div>
         ))}
@@ -2518,7 +2596,7 @@ export function SkillsPanel({
             </button>
           )}
         </div>
-        {connections.error && <div role="alert" style={{ ...styles.errorBox, marginBottom: 10 }}>{connections.error}</div>}
+        {connections.error && <ErrorNotice error={connections.error} t={t} style={{ marginBottom: 10 }} />}
         {connections.loading && connections.items.length === 0 && <div style={{ ...styles.empty, marginBottom: 10 }}>{t('commonLoading')}</div>}
         {!connections.loading && !connections.error && connections.items.length === 0 && (
           <div style={styles.empty}>{t('connectionsEmpty')}</div>
@@ -2528,8 +2606,7 @@ export function SkillsPanel({
           const expanded = expandedConnectionId === conn.connectionId;
           return (
             <div key={conn.connectionId}>
-              <div style={styles.itemCard}>
-              <div style={styles.between}>
+              <div style={{ ...styles.itemCard, display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ minWidth: 0 }}>
                   <div style={styles.row}>
                     <button
@@ -2559,7 +2636,18 @@ export function SkillsPanel({
                     {conn.updatedAt && <span>{t('repoUpdated', { time: formatTime(conn.updatedAt) })}</span>}
                   </div>
                 </div>
-                <div style={styles.actions}>
+                {test?.result && (
+                  <div style={{ fontSize: 12, color: test.result.ok ? colors.success : colors.error }}>
+                    {test.result.ok ? t('connTestSuccess') : t('connTestFailed')}
+                    {test.result.latencyMs !== undefined ? ` · ${test.result.latencyMs} ms` : ''}
+                    {test.result.message ? ` · ${test.result.message}` : ''}
+                  </div>
+                )}
+                {test?.error && <div style={{ fontSize: 12, color: colors.error }}>{test.error}</div>}
+                {test?.error && isLoginRequiredMessage(test.error) && (
+                  <div><LoginEntryButton t={t} /></div>
+                )}
+                <div style={{ ...styles.actions, justifyContent: 'flex-start', width: '100%' }}>
                   <button
                     type="button"
                     style={styles.outlineButton}
@@ -2589,15 +2677,6 @@ export function SkillsPanel({
                     {t('commonDelete')}
                   </button>
                 </div>
-              </div>
-              {test?.result && (
-                <div style={{ marginTop: 8, fontSize: 12, color: test.result.ok ? colors.success : colors.error }}>
-                  {test.result.ok ? t('connTestSuccess') : t('connTestFailed')}
-                  {test.result.latencyMs !== undefined ? ` · ${test.result.latencyMs} ms` : ''}
-                  {test.result.message ? ` · ${test.result.message}` : ''}
-                </div>
-              )}
-              {test?.error && <div style={{ marginTop: 8, fontSize: 12, color: colors.error }}>{test.error}</div>}
               </div>
               {expanded && (
                 <ConnectionExplorer
@@ -2629,6 +2708,16 @@ export function SkillsPanel({
             <p style={styles.hint}>{t('knowledgeHint')}</p>
           </div>
           <div style={styles.actions}>
+            {selectedLib && onGoConversation && (
+              <button
+                type="button"
+                style={styles.primaryButton}
+                title={t('repoGoConversationHint')}
+                onClick={() => onGoConversation(selectedLib.repoId)}
+              >
+                {t('repoGoConversation')}
+              </button>
+            )}
             {selectedLib && (
               <>
                 <button
@@ -2667,7 +2756,7 @@ export function SkillsPanel({
             </select>
           </label>
         </div>
-        {knowledgeLibs.error && <div role="alert" style={{ ...styles.errorBox, marginBottom: 10 }}>{knowledgeLibs.error}</div>}
+        {knowledgeLibs.error && <ErrorNotice error={knowledgeLibs.error} t={t} style={{ marginBottom: 10 }} />}
         {knowledgeLibs.items.length === 0 && !knowledgeLibs.loading && (
           <div style={styles.empty}>
             <div>{t('knowledgeNeedLibrary')}</div>
@@ -2717,7 +2806,7 @@ export function SkillsPanel({
               </div>
             </div>
             {selectedLib?.description && <p style={{ ...styles.desc, marginTop: 6 }}>{selectedLib.description}</p>}
-            {knowledgeItems.error && <div role="alert" style={{ ...styles.errorBox, marginTop: 10 }}>{knowledgeItems.error}</div>}
+            {knowledgeItems.error && <ErrorNotice error={knowledgeItems.error} t={t} style={{ marginTop: 10 }} />}
             {(knowledgeItems.loading || knowledgeLibs.loading) && (
               <div style={{ ...styles.hint, marginTop: 10 }}>{t('commonLoading')}</div>
             )}
@@ -2820,7 +2909,7 @@ export function SkillsPanel({
           t={t}
         >
           {detail.loading && <div style={styles.hint}>{t('commonLoading')}</div>}
-          {detail.error && <div role="alert" style={styles.errorBox}>{detail.error}</div>}
+          {detail.error && <ErrorNotice error={detail.error} t={t} />}
           {detail.kind === 'repo' && detail.repo && !detail.loading && (
             <div>
               <DetailRow label={t('repoNameLabel')}>{detail.repo.name}</DetailRow>
@@ -2829,6 +2918,22 @@ export function SkillsPanel({
               <DetailRow label={t('repoOwnerLabel')}>{detail.repo.owner || '—'}</DetailRow>
               <DetailRow label={t('repoCreatedLabel')}>{formatTime(detail.repo.createdAt) || '—'}</DetailRow>
               <DetailRow label={t('repoUpdatedLabel')}>{formatTime(detail.repo.updatedAt) || '—'}</DetailRow>
+              {onGoConversation && (
+                <div style={styles.modalFoot}>
+                  <button
+                    type="button"
+                    style={styles.primaryButton}
+                    title={t('repoGoConversationHint')}
+                    onClick={() => {
+                      const repoId = detail.repo!.repoId;
+                      closeDetail();
+                      onGoConversation(repoId);
+                    }}
+                  >
+                    {t('repoGoConversation')}
+                  </button>
+                </div>
+              )}
             </div>
           )}
           {detail.kind === 'connection' && detail.conn && !detail.loading && (
@@ -2864,6 +2969,12 @@ export function SkillsPanel({
                       : test?.error}
                   </div>
                 );
+              })()}
+              {(() => {
+                const message = connTest[detail.conn!.connectionId]?.error;
+                return message && isLoginRequiredMessage(message)
+                  ? <div style={{ marginTop: 8 }}><LoginEntryButton t={t} /></div>
+                  : null;
               })()}
               <div style={styles.modalFoot}>
                 <button

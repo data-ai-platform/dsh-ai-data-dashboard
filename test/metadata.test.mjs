@@ -181,35 +181,176 @@ test('国际化字典包含数据语义库与动态看板两个侧边栏入口�
   assert.equal(readJson('locale/zh.json').messages.artifactsTabOverview, '总览');
   // 左侧面板顶部是「总览 + 每个产物一个 tab」，点开 tab / 预览都在面板内就地加载 iframe，不切换主面板。
   const source = readFileSync(join(root, 'src/client/index.tsx'), 'utf8');
-  assert.equal(source.includes('selectPanel'), false, '左侧面板预览不应切换主面板');
+  const previewBody = /const openPreview = \(target: ArtifactPreviewTarget\) => \{([\s\S]*?)\n  \};/.exec(source)?.[1] ?? '';
+  assert.ok(previewBody.includes('sidebarRight.openResource'), '产物预览应继续打开右侧栏预览');
+  assert.equal(previewBody.includes('selectPanel'), false, '左侧面板预览不应切换主面板');
   assert.match(source, /t\('artifactsTabOverview'\)/, '面板顶部必须有「总览」tab');
   assert.match(source, /setActiveTab\(artifactTabKey\(item\)\)/, '每个产物应有自己的 tab，点击直接预览');
   assert.match(source, /artifactTitle\(item\)/, '产物 tab 应使用可读报告名');
   assert.match(source, /<iframe/, '当前产物 tab 内应直接渲染 HTML iframe');
 });
 
-test('聊天框报告风格选择器：注册到 conversation.input.left，含 7 种风格与默认项', () => {
+test('聊天框动态报告入口：合并知识库与报告样式，点开后像模型选择一样配置', () => {
   const source = readFileSync(join(root, 'src/client/index.tsx'), 'utf8');
-  assert.match(source, /name: 'conversation\.input\.left'/, '选择器必须注册到聊天框输入区');
-  assert.match(source, /id: 'ai-dashboard-report-style'/);
-  assert.match(source, /function ReportStyleSelect/);
-  assert.match(source, /REPORT_STYLES\.map/);
-  assert.match(source, /\/api\/ai-dashboard\/style/);
-  assert.match(source, /id: 'ai-dashboard-knowledge-base'/);
-  assert.match(source, /function KnowledgeBaseSelect/);
-  assert.match(source, /\/api\/ai-dashboard\/knowledge-base/);
-  assert.match(source, /aria-multiselectable="true"/);
+  const report = readFileSync(join(root, 'src/client/dynamic-report.tsx'), 'utf8');
+  const panel = readFileSync(join(root, 'src/client/skills-panel.tsx'), 'utf8');
+  assert.match(source, /name: 'conversation\.input\.dock'/, '选择器必须注册到聊天框上方的 dock');
+  assert.doesNotMatch(source, /conversation\.(?:input\.left|composer\.dock|hero\.options)/, '动态报告不再放在聊天框里或下方');
+  assert.match(source, /id: 'ai-dashboard-dynamic-report'/);
+  assert.match(source, /<DynamicReportControl \{\.\.\.props\} \/>/);
+  assert.doesNotMatch(source, /ai-dashboard-knowledge-base|ai-dashboard-report-style/);
+  assert.doesNotMatch(source, /function ReportStyleSelect|function KnowledgeBaseSelect/);
+  assert.match(report, /export function DynamicReportControl/);
+  assert.match(report, /MenuSurface/);
+  assert.match(report, /MenuGroup/);
+  assert.match(report, /border: '1px solid var\(--dsw-alias-border-l2\)'/);
+  assert.match(report, /boxShadow: 'var\(--dsw-elevation-prominent/);
+  assert.match(report, /role="menuitemcheckbox"/);
+  assert.match(report, /role="menuitemradio"/);
+  assert.match(report, /REPORT_STYLES\.map/);
+  assert.match(report, /\/api\/ai-dashboard\/style/);
+  assert.match(report, /\/api\/ai-dashboard\/knowledge-base/);
+  assert.match(report, /getCachedSemanticRepos\(\)/);
+  assert.match(report, /cacheSemanticRepos\(list\)/);
+  assert.match(report, /isSemanticRepoCacheFresh\(\)/);
+  assert.match(report, /hasSnapshotRef/);
+  assert.match(report, /data-conversation-scroll\]\:has\(\[data-ai-dynamic-report\]\) \[data-chat-turn-spacer\]/);
+  assert.match(report, /not\(\:has\(\[data-chat-following-tail\]\)\) \[data-ai-dynamic-report\]\{display:none !important\}/);
+  assert.doesNotMatch(report, /data-composer-dock/);
+  assert.doesNotMatch(report, /variant === 'hero'/);
+  assert.match(panel, /invalidateSemanticRepoCache\(\)/);
   const messages = readJson('locale/zh.json').messages;
   const en = readJson('locale/en.json').messages;
   for (const key of [
     'styleLabel', 'styleDefault', 'styleSelectHint',
-    'kbLabel', 'kbNone', 'kbSelectHint', 'kbLoading', 'kbLoadError',
+    'kbLabel', 'kbNone', 'kbSelectHint', 'kbLoading', 'kbLoadError', 'kbLoginRequired',
     'kbSelectedCount', 'kbMultiHint', 'kbClearSelection', 'kbNoLibrary',
+    'uiSettingsTitle', 'uiSettingsHint', 'uiSettingSidebarSemantic', 'uiSettingSidebarDynamic',
+    'uiSettingComposerDynamicReport', 'uiSettingsReset', 'goLogin',
+    'dynamicReportLabel', 'dynamicReportTriggerAria', 'dynamicReportMenuAria',
+    'dynamicReportBack', 'dynamicReportDone', 'dynamicReportSaveError',
   ]) {
     assert.ok(messages[key], key);
     assert.ok(en[key], key);
   }
+  assert.equal(messages.dynamicReportLabel, '动态看板');
+  assert.equal(messages.dynamicReportTriggerAria, '动态看板：{summary}');
+  assert.equal(en.dynamicReportLabel, 'Dynamic dashboard');
   for (const key of ['styleLabel', 'styleDefault', 'styleSelectHint']) assert.ok(en[key], key);
+});
+
+test('动态报告入口：未登录或登录失效时提示前往插件页登录', () => {
+  const source = readFileSync(join(root, 'src/client/index.tsx'), 'utf8');
+  const report = readFileSync(join(root, 'src/client/dynamic-report.tsx'), 'utf8');
+  const authSource = readFileSync(join(root, 'src/knowledge-auth.ts'), 'utf8');
+  const zh = readJson('locale/zh.json').messages;
+  const en = readJson('locale/en.json').messages;
+  assert.equal(zh.kbLoginRequired, '请前往插件页面登录');
+  assert.ok(en.kbLoginRequired);
+  assert.match(report, /function DynamicReportControl/);
+  assert.match(report, /status === 'login'/);
+  assert.match(report, /setStatus\('login'\)/);
+  assert.match(authSource, /response\.status === 401/);
+  assert.match(authSource, /DOMERY_AUTH/);
+  assert.match(report, /knowledgeErrorCode/);
+  assert.match(report, /t\('kbLoginRequired'\)/);
+  assert.match(report, /function goToLogin/);
+  assert.match(report, /openLoginEntry\(\)/);
+  assert.match(source, /pluginNavigation/);
+  assert.match(source, /openBundle\('dsh-ai-data-dashboard'\)/);
+});
+
+test('插件详情页界面入口设置：可关闭左侧边栏与聊天输入框组件并即时生效', () => {
+  const source = readFileSync(join(root, 'src/client/index.tsx'), 'utf8');
+  assert.match(source, /function DashboardInterfaceSettings/);
+  assert.match(source, /useSyncExternalStore/);
+  assert.match(source, /name: 'plugins\.bundle\.config'/);
+  assert.match(source, /<DashboardInterfaceSettings t=\{props\.t\}/);
+  assert.match(source, /function syncOptionalSlot/);
+  assert.match(source, /getDashboardUiSettings\(\)\.sidebarSemantic/);
+  assert.match(source, /getDashboardUiSettings\(\)\.sidebarDynamic/);
+  assert.match(source, /getDashboardUiSettings\(\)\.composerDynamicReport/);
+  assert.match(source, /subscribeDashboardUiSettings\(sync\)/);
+  assert.match(source, /DASHBOARD_UI_SETTINGS_KEY/);
+});
+
+test('会话内产物链接：插件客户端只捕获 domery.ai 会话链接并打开动态看板产物', () => {
+  const source = readFileSync(join(root, 'src/client/index.tsx'), 'utf8');
+  assert.match(source, /parseDashboardDeepLinkTarget\(target\.href\)/);
+  assert.match(source, /requestArtifactEntry\(deepLink\.artifact\)/);
+  assert.match(source, /layout\.selectPanel\(DYNAMIC_PANEL_ID\)/);
+  assert.match(source, /document\.addEventListener\('click', onClick, true\)/);
+  assert.match(source, /document\.removeEventListener\('click', onClick, true\)/);
+  assert.match(source, /clearArtifactEntryRequest\(pendingArtifact\.token\)/);
+  assert.match(source, /subscribeArtifactEntryRequests/);
+  assert.match(source, /pendingArtifact\.fileName === undefined \|\| item\.fileName === pendingArtifact\.fileName/);
+});
+
+test('已登录后账号栏和账号设置不再显示重新登录按钮', () => {
+  const source = readFileSync(join(root, 'src/client/index.tsx'), 'utf8');
+  const panel = readFileSync(join(root, 'src/client/skills-panel.tsx'), 'utf8');
+  assert.match(panel, /\{state\?\.signedIn \? null : pending \? \(/);
+  assert.match(source, /\{state\?\.signedIn \? null : pendingWithUrl \? \(/);
+  assert.doesNotMatch(panel, /state\.signedIn \? t\('loginReauthorize'\)/);
+  assert.doesNotMatch(source, /state\.signedIn\s*\?\s*t\('loginReauthorize'\)/);
+});
+
+test('语义库去对话快捷入口：跳转到会话并预选该语义库', () => {
+  const source = readFileSync(join(root, 'src/client/index.tsx'), 'utf8');
+  const report = readFileSync(join(root, 'src/client/dynamic-report.tsx'), 'utf8');
+  const panel = readFileSync(join(root, 'src/client/skills-panel.tsx'), 'utf8');
+  const zh = readJson('locale/zh.json').messages;
+  const en = readJson('locale/en.json').messages;
+  assert.equal(zh.repoGoConversation, '去对话');
+  assert.ok(zh.repoGoConversationHint);
+  assert.ok(en.repoGoConversation);
+  assert.ok(en.repoGoConversationHint);
+  assert.match(source, /const openConversationWithKnowledgeBase = \(repoId: string\)/);
+  assert.match(source, /requestKnowledgeEntry\(repoId\)/);
+  assert.match(source, /selectPanel\(null\)/);
+  assert.match(report, /getKnowledgeEntryRequest\(\)/);
+  assert.match(report, /clearKnowledgeEntryRequest\(pendingEntry\.token\)/);
+  assert.match(report, /void save\(\[pendingEntry\.repoId\]\)/);
+  assert.match(source, /onGoConversation=\{openConversationWithKnowledgeBase\}/);
+  assert.match(source, /onGoConversation=\{onGoConversation\}/);
+  assert.match(panel, /onGoConversation\?: \(repoId: string\) => void/);
+  assert.match(panel, /onGoConversation\(repo\.repoId\)/);
+  assert.match(panel, /t\('repoGoConversation'\)/);
+  assert.match(panel, /t\('repoGoConversationHint'\)/);
+});
+
+test('语义库与数据连接卡片操作区：去对话、详情等按钮统一固定在卡片底部左侧', () => {
+  const panel = readFileSync(join(root, 'src/client/skills-panel.tsx'), 'utf8');
+  assert.equal(
+    (panel.match(/\.\.\.styles\.itemCard, display: 'flex', flexDirection: 'column', gap: 10/g) ?? []).length,
+    2,
+  );
+  assert.equal(
+    (panel.match(/\.\.\.styles\.actions, justifyContent: 'flex-start', width: '100%'/g) ?? []).length,
+    2,
+  );
+});
+
+test('未登录错误态统一带「去登录」入口', () => {
+  const source = readFileSync(join(root, 'src/client/index.tsx'), 'utf8');
+  const panel = readFileSync(join(root, 'src/client/skills-panel.tsx'), 'utf8');
+  const zh = readJson('locale/zh.json').messages;
+  const en = readJson('locale/en.json').messages;
+  assert.equal(zh.goLogin, '去登录');
+  assert.ok(en.goLogin);
+  assert.match(source, /setLoginEntryOpener\(\(\) => openPluginLogin\(ctx\)\)/);
+  assert.match(source, /<LoginEntryButton t=\{t\}/);
+  assert.match(source, /<PlatformAccountBar t=\{t\} onlyWhenSignedOut \/>/);
+  assert.match(panel, /export function LoginEntryButton/);
+  assert.match(panel, /function ErrorNotice/);
+  assert.match(panel, /function isLoginRequiredMessage/);
+  assert.match(panel, /openLoginEntry\(\)/);
+  assert.match(panel, /onlyWhenSignedOut\?: boolean/);
+  assert.match(panel, /<ErrorNotice error=\{repos\.error\}/);
+  assert.match(panel, /<ErrorNotice error=\{connections\.error\}/);
+  assert.match(panel, /<ErrorNotice error=\{knowledgeLibs\.error\}/);
+  assert.match(panel, /<ErrorNotice error=\{knowledgeItems\.error\}/);
+  assert.match(panel, /loginRequiredMessages/);
 });
 
 test('报告风格文案：中文界面用中文名，英文界面用英文名', () => {
@@ -228,8 +369,8 @@ test('报告风格文案：中文界面用中文名，英文界面用英文名',
     assert.equal(zh[id], zhLabel, id);
     assert.equal(en[id], enLabel, id);
   }
-  const source = readFileSync(join(root, 'src/client/index.tsx'), 'utf8');
-  assert.match(source, /t\(item\.id\)/, '选择器选项文案应跟随界面语言');
+  const source = readFileSync(join(root, 'src/client/dynamic-report.tsx'), 'utf8');
+  assert.match(source, /t\(item\.id\)/, '报告样式选项文案应跟随界面语言');
 });
 
 test('数据资产管理界面：四个页签、双语 CRUD 文案与 Skills 路由', () => {

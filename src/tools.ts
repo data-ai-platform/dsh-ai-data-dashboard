@@ -601,7 +601,8 @@ export function domeryTools(
           ? ''
           : '\n（结论中没有直接出现文件名，已使用会话中符合条件的唯一 HTML 产物）';
         const text = `已定位 HTML 产物：${fileName}\n产物路径：${sourcePath}${matchNote}\n`
-          + `请引导用户去数据平台查看/编辑该产物；不要下载文件，也不要调用 present。数据平台查看：${link}`;
+          + `请引导用户去数据平台查看/编辑该产物；不要下载文件，也不要调用 present。数据平台查看：${link}`
+          + `\n在 DSH 对话里点击这个链接会直接打开「动态看板」里的对应产物；在浏览器里打开则进入数据平台会话页。`;
         // 取 HTML 的 <title> 作为便于阅读的报告名；取不到时用文件名兜底。
         let reportTitle = '';
         if (file.fileUrl) {

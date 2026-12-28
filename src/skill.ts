@@ -67,7 +67,7 @@ ${PLATFORM_URL_PREFIX}<conversation_id>
 工具会在内部调用数据平台的会话产物接口，按结论中的路径找到 HTML 文件，返回产物卡片和数据平台查看链接。不会下载文件；不要调用 \`present\`，也不要向用户提供 fileUrl 或下载链接。
 
 ### 5. 交付
-简洁展示 \`html_dashboard_poll\` 返回的结论要点，并把用户引导到数据平台查看/编辑动态 HTML 看板。用户在 DSH 里也可以通过产物卡片或产物列表里的「预览」在右侧栏打开。
+简洁展示 \`html_dashboard_poll\` 返回的结论要点，并把用户引导到数据平台查看/编辑动态 HTML 看板。用户在 DSH 里也可以通过产物卡片或产物列表里的「预览」在右侧栏打开。\n\n工具结果会返回数据平台会话链接（\`https://domery.ai/ai-chat?conversation=<id>\`）；请在回复中用 Markdown 链接提供它（例如 \`[在 DSH 中打开产物](<链接>)\`）。在 DSH 窗口内点击该链接会切到「动态看板」并打开对应产物；在外部浏览器点击会进入数据平台会话页。
 
 不要跳过 \`html_dashboard_fetch_artifact\` 就直接结束；生成是异步的，必须先等 \`html_dashboard_poll\` 完成。不要把结论当普通回答发出去而不生成动态 HTML 看板，除非用户明确只要文字结论。
 

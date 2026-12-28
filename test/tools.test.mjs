@@ -301,6 +301,8 @@ test('html_dashboard_fetch_artifact：只按结论定位 HTML 产物，返回数
     assert.doesNotMatch(value.text, /files\.test/);
     assert.doesNotMatch(value.text, /请调用 present/);
     assert.match(value.text, /数据平台/);
+    assert.ok(value.text.includes('https://domery.ai/ai-chat?conversation=conv-artifact'));
+    assert.doesNotMatch(value.text, /ai-dashboard=artifact/);
   }
   // 成功定位的产物会登记到左侧「HTML 看板」面板的数据源里。
   const stored = await readStoredArtifacts(artifactsFileFor(tokenFile));

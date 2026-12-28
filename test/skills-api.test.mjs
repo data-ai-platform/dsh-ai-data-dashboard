@@ -114,6 +114,19 @@ test('语义库 CRUD：action、参数白名单与分页转换', async () => {
   });
 });
 
+test('聊天框语义库列表只取基础列表，不传 need_item_detail', async () => {
+  await withToken();
+  requestLog = [];
+  responseData = { list: [{ repoId: 'r-1', name: 'A' }] };
+  const response = await handle(request('/repos?repoType=all&pageNo=1&pageSize=500'));
+  assert.equal(response.status, 200);
+  assert.deepEqual(requestLog, [{
+    action: 'semantic_repo_list',
+    params: { repoType: 'all', pageNo: 1, pageSize: 500 },
+  }]);
+  assert.equal('need_item_detail' in requestLog[0].params, false);
+});
+
 test('语义库参数校验：空名称、空 patch、缺少 repoId', async () => {
   await withToken();
   requestLog = [];

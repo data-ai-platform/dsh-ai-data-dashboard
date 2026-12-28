@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client';
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client';
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client';
@@ -10,9 +10,26 @@ import {
   type DomeryMeta,
   type DomeryOAuthStatus,
 } from '../fragment.ts';
-import { normalizeReportStyle, REPORT_STYLES } from '../styles.ts';
-import { normalizeRepoList, type SemanticRepo } from '../skills.ts';
-import { PlatformAccountBar, SkillsPanel } from './skills-panel.tsx';
+import {
+  DASHBOARD_UI_SETTINGS_KEY,
+  getDashboardUiSettings,
+  reloadDashboardUiSettings,
+  resetDashboardUiSettings,
+  subscribeDashboardUiSettings,
+  updateDashboardUiSettings,
+  type DashboardUiSettings,
+} from '../ui-settings.ts';
+import { requestKnowledgeEntry } from '../knowledge-entry.ts';
+import { setLoginEntryOpener } from '../login-entry.ts';
+import { parseDashboardDeepLinkTarget } from '../deep-link.ts';
+import {
+  clearArtifactEntryRequest,
+  getArtifactEntryRequest,
+  requestArtifactEntry,
+  subscribeArtifactEntryRequests,
+} from '../artifact-entry.ts';
+import { DynamicReportControl, type DynamicReportControlProps } from './dynamic-report.tsx';
+import { LoginEntryButton, PlatformAccountBar, SkillsPanel } from './skills-panel.tsx';
 import zhLocale from '../../locale/zh.json';
 import enLocale from '../../locale/en.json';
 
@@ -259,7 +276,10 @@ function MetaBody({
         <div style={muted}>{meta.hasToken ? t('tokenReady') : t('tokenMissing')}</div>
         <div style={mono}>{meta.tokenFile}</div>
         {!meta.hasToken && <div style={{ marginTop: 6 }}>
-          <a style={link} href={TOKEN_PAGE_URL} target="_blank" rel="noreferrer">{t('openTokenPage')}</a>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <a style={link} href={TOKEN_PAGE_URL} target="_blank" rel="noreferrer">{t('openTokenPage')}</a>
+            <LoginEntryButton t={t} />
+          </div>
         </div>}
       </div>;
 
@@ -272,6 +292,9 @@ function MetaBody({
         {meta.status === 'pending' && meta.authorizeUrl && <div style={{ marginTop: 8 }}>
           <a style={outlineButton} href={meta.authorizeUrl} target="_blank" rel="noreferrer">{t('openAuthorizePage')}</a>
         </div>}
+        {meta.status !== 'authorized' && meta.status !== 'pending' && (
+          <div style={{ marginTop: 8 }}><LoginEntryButton t={t} /></div>
+        )}
       </div>;
 
     case 'domery-artifact-request':
@@ -323,7 +346,10 @@ function MetaBody({
         <div style={muted}>{meta.tool}</div>
         <div>{meta.message}</div>
         {meta.errorKind === 'auth' && <div style={{ marginTop: 8 }}>
-          <a style={link} href={meta.tokenPageUrl} target="_blank" rel="noreferrer">{t('retryToken')}</a>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <a style={link} href={meta.tokenPageUrl} target="_blank" rel="noreferrer">{t('retryToken')}</a>
+            <LoginEntryButton t={t} />
+          </div>
         </div>}
       </div>;
   }
@@ -685,6 +711,7 @@ function ArtifactTabBody({ useTabInfo, t }: SidebarTabProps) {
     + `&fileName=${encodeURIComponent(target.fileName)}`;
 
   return <div style={{ boxSizing: 'border-box', height: '100%', display: 'flex', flexDirection: 'column' }}>
+    <PlatformAccountBar t={t} onlyWhenSignedOut />
     <div style={{
       display: 'flex',
       alignItems: 'center',
@@ -977,7 +1004,7 @@ function DomeryAccountSettings({
           <span style={{ width: 8, height: 8, borderRadius: '50%', flex: 'none', background: statusColor }} />
           <span>{statusText}</span>
         </div>
-        {pendingWithUrl ? (
+        {state?.signedIn ? null : pendingWithUrl ? (
           <a
             className="domery-account-primary"
             href={state?.authorizeUrl}
@@ -997,9 +1024,7 @@ function DomeryAccountSettings({
               ? t('loginChecking')
               : starting
                 ? t('loginStarting')
-                : state.signedIn
-                  ? t('loginReauthorize')
-                  : t('loginSignIn')}
+                : t('loginSignIn')}
           </button>
         )}
       </div>
@@ -1024,6 +1049,72 @@ function DomeryAccountSettings({
       )}
     </section>
   </>;
+}
+
+const DASHBOARD_UI_SETTING_ROWS: Array<{ key: keyof DashboardUiSettings; labelKey: string }> = [
+  { key: 'sidebarSemantic', labelKey: 'uiSettingSidebarSemantic' },
+  { key: 'sidebarDynamic', labelKey: 'uiSettingSidebarDynamic' },
+  { key: 'composerDynamicReport', labelKey: 'uiSettingComposerDynamicReport' },
+];
+
+/** 插件详情页的界面入口开关：按需隐藏本插件添加的侧边栏入口与输入框组件。 */
+function DashboardInterfaceSettings({ t }: { t: Translate }) {
+  const settings = useSyncExternalStore(
+    subscribeDashboardUiSettings,
+    getDashboardUiSettings,
+    getDashboardUiSettings,
+  );
+  return (
+    <section
+      aria-label={t('uiSettingsTitle')}
+      style={{
+        display: 'grid',
+        gap: 10,
+        paddingTop: 14,
+        borderTop: '1px solid var(--dsw-alias-border-l1)',
+        minWidth: 0,
+      }}
+    >
+      <div>
+        <div style={{ fontSize: 13, lineHeight: '20px', fontWeight: 600 }}>{t('uiSettingsTitle')}</div>
+        <div style={{ ...muted, marginTop: 2 }}>{t('uiSettingsHint')}</div>
+      </div>
+      <div style={{ display: 'grid', gap: 6 }}>
+        {DASHBOARD_UI_SETTING_ROWS.map((row) => (
+          <label
+            key={row.key}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              fontSize: 12.5,
+              lineHeight: '20px',
+              cursor: 'pointer',
+              color: 'var(--dsw-alias-label-primary, #1f2329)',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={settings[row.key]}
+              onChange={(event) => {
+                updateDashboardUiSettings({ [row.key]: event.target.checked } as Partial<DashboardUiSettings>);
+              }}
+            />
+            <span>{t(row.labelKey)}</span>
+          </label>
+        ))}
+      </div>
+      <div>
+        <button
+          type="button"
+          onClick={() => { resetDashboardUiSettings(); }}
+          style={{ ...outlineButton, padding: '3px 9px' }}
+        >
+          {t('uiSettingsReset')}
+        </button>
+      </div>
+    </section>
+  );
 }
 
 /**
@@ -1215,6 +1306,11 @@ function ArtifactsPage({ t, active = true }: { t: Translate; active?: boolean })
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
   const [activeTab, setActiveTab] = useState<string>(OVERVIEW_TAB);
+  const pendingArtifact = useSyncExternalStore(
+    subscribeArtifactEntryRequests,
+    getArtifactEntryRequest,
+    getArtifactEntryRequest,
+  );
 
   useEffect(() => {
     if (!active) return undefined;
@@ -1241,6 +1337,34 @@ function ArtifactsPage({ t, active = true }: { t: Translate; active?: boolean })
       setActiveTab(OVERVIEW_TAB);
     }
   }, [artifacts, activeTab]);
+
+  // 会话里的产物深链先写 pending，再切到「动态看板」；列表就绪后选中对应产物。
+  useEffect(() => {
+    if (!active || loading || error || pendingArtifact === undefined) return;
+    const match = artifacts.find((item) => item.conversationId === pendingArtifact.conversationId
+      && (pendingArtifact.fileName === undefined || item.fileName === pendingArtifact.fileName));
+    if (match !== undefined) {
+      setActiveTab(artifactTabKey(match));
+      clearArtifactEntryRequest(pendingArtifact.token);
+      return;
+    }
+    if (pendingArtifact.fileName) {
+      // 产物记录可能还没来得及落盘；仍用深链里的会话/文件直接打开预览。
+      const fallback: StoredArtifact = {
+        conversationId: pendingArtifact.conversationId,
+        fileName: pendingArtifact.fileName,
+        sourcePath: '',
+        platformUrl: '',
+        title: pendingArtifact.fileName,
+        createdAt: '',
+      };
+      setArtifacts((current) => current.some((item) => artifactTabKey(item) === artifactTabKey(fallback))
+        ? current
+        : [...current, fallback]);
+      setActiveTab(artifactTabKey(fallback));
+    }
+    clearArtifactEntryRequest(pendingArtifact.token);
+  }, [active, artifacts, error, loading, pendingArtifact]);
 
   async function remove(item: StoredArtifact) {
     setError('');
@@ -1410,7 +1534,11 @@ function SemanticAssetsPage({
   t,
   usePanelInfo,
   getLocaleId,
-}: MainPanelProps & { getLocaleId?: () => string | undefined }) {
+  onGoConversation,
+}: MainPanelProps & {
+  getLocaleId?: () => string | undefined;
+  onGoConversation?: (repoId: string) => void;
+}) {
   const active = usePanelInfo ? usePanelInfo((info) => info.activePanelId === SEMANTIC_PANEL_ID) : true;
   const [section, setSection] = useState<DashboardSection>('repos');
   return (
@@ -1449,6 +1577,7 @@ function SemanticAssetsPage({
           section={section}
           active={active}
           onSectionChange={(next) => setSection(next)}
+          onGoConversation={onGoConversation}
         />
       </div>
     </div>
@@ -1479,384 +1608,56 @@ function DynamicDashboardPage({
   );
 }
 
-const REPORT_STYLE_STORAGE_KEY = 'ai-dashboard.report-style.v1';
-
 type ComposerInputSlots = {
   inject(name: string, callback: () => () => void): () => void;
   register(
     options: { name: string; id: string; order?: number; locale?: string },
-    component: (props: { t: Translate; sessionId?: string }) => ReactNode,
+    component: (props: DynamicReportControlProps) => ReactNode,
   ): () => void;
 };
 
-const KNOWLEDGE_BASE_STORAGE_PREFIX = 'ai-dashboard.knowledge-base.v1.';
+type SlotInjection = (callback: () => () => void) => () => void;
 
-/** 聊天输入框工具行里的「知识库」选择器：选中的库用于问数和生成动态 HTML 看板。 */
-function KnowledgeBaseSelect({ t, sessionId }: { t: Translate; sessionId?: string }) {
-  const sid = sessionId?.trim() || 'default';
-  const storageKey = `${KNOWLEDGE_BASE_STORAGE_PREFIX}${sid}`;
-  const [repos, setRepos] = useState<SemanticRepo[]>([]);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const [reloadKey, setReloadKey] = useState(0);
-  const [open, setOpen] = useState(false);
-  const wrapperRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const onFocus = () => setReloadKey((value) => value + 1);
-    window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
-  }, []);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const onPointerDown = (event: MouseEvent) => {
-      if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) setOpen(false);
+/** 按界面入口设置注册/注销插槽；关闭后不留下空行或空选择器。 */
+function syncOptionalSlot(inject: SlotInjection, enabled: () => boolean, register: () => () => void): void {
+  inject(() => {
+    let dispose: (() => void) | undefined;
+    const sync = () => {
+      const shouldShow = enabled();
+      if (shouldShow && !dispose) {
+        dispose = register();
+      } else if (!shouldShow && dispose) {
+        const stop = dispose;
+        dispose = undefined;
+        stop();
+      }
     };
-    document.addEventListener('mousedown', onPointerDown);
-    return () => document.removeEventListener('mousedown', onPointerDown);
-  }, [open]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    async function load() {
-      try {
-        const [reposResponse, bindingResponse] = await Promise.all([
-          fetch('/api/ai-dashboard/skills/repos?repoType=all&pageNo=1&pageSize=500', {
-            signal: controller.signal,
-          }),
-          fetch(`/api/ai-dashboard/knowledge-base?sessionId=${encodeURIComponent(sid)}`, {
-            signal: controller.signal,
-          }),
-        ]);
-        if (!reposResponse.ok) throw new Error(`HTTP ${reposResponse.status}`);
-        const reposPayload = await reposResponse.json().catch(() => null) as { data?: unknown } | null;
-        const list = normalizeRepoList(reposPayload?.data ?? {}).items;
-        let stored: string[] = [];
-        if (bindingResponse.ok) {
-          const bindingPayload = await bindingResponse.json().catch(() => null) as {
-            repoIds?: unknown;
-            repoId?: unknown;
-          } | null;
-          if (Array.isArray(bindingPayload?.repoIds)) {
-            stored = bindingPayload.repoIds.filter((id): id is string => typeof id === 'string' && id.trim() !== '');
-          } else if (typeof bindingPayload?.repoId === 'string' && bindingPayload.repoId.trim()) {
-            stored = [bindingPayload.repoId.trim()];
-          }
-        }
-        if (stored.length === 0) {
-          try {
-            const raw = localStorage.getItem(storageKey);
-            const parsed = raw ? JSON.parse(raw) as unknown : null;
-            if (Array.isArray(parsed)) {
-              stored = parsed.filter((id): id is string => typeof id === 'string' && id.trim() !== '');
-            }
-          } catch {
-            stored = [];
-          }
-          const valid = stored.filter((id) => list.some((repo) => repo.repoId === id));
-          if (valid.length > 0) {
-            void fetch('/api/ai-dashboard/knowledge-base', {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ sessionId: sid, repoIds: valid }),
-            }).catch(() => undefined);
-          }
-        }
-        if (controller.signal.aborted) return;
-        const valid = stored.filter((id) => list.some((repo) => repo.repoId === id));
-        setRepos(list);
-        setSelectedIds(valid);
-        setStatus('ready');
-        setError('');
-      } catch (reason) {
-        if (controller.signal.aborted) return;
-        setStatus('error');
-        setError(reason instanceof Error ? reason.message : String(reason));
-      }
-    }
-    setStatus('loading');
-    setError('');
-    void load();
-    return () => controller.abort();
-  }, [sid, reloadKey, storageKey]);
-
-  async function save(next: string[]) {
-    const previous = selectedIds;
-    setSelectedIds(next);
-    setSaving(true);
-    setError('');
-    try {
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(next));
-      } catch {
-        // 本地存储失败不影响 Host 上报。
-      }
-      const response = await fetch('/api/ai-dashboard/knowledge-base', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ sessionId: sid, repoIds: next }),
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    } catch (reason) {
-      setSelectedIds(previous);
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(previous));
-      } catch {
-        // 忽略回滚写入失败。
-      }
-      setError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  function toggle(repoId: string) {
-    if (saving) return;
-    const next = selectedIds.includes(repoId)
-      ? selectedIds.filter((id) => id !== repoId)
-      : [...selectedIds, repoId];
-    void save(next);
-  }
-
-  const selectedNames = repos
-    .filter((repo) => selectedIds.includes(repo.repoId))
-    .map((repo) => repo.name);
-  const summary = status === 'loading'
-    ? t('kbLoading')
-    : status === 'error'
-      ? t('kbLoadError')
-      : selectedNames.length === 0
-        ? t('kbNone')
-        : selectedNames.length === 1
-          ? selectedNames[0]
-          : t('kbSelectedCount', { count: selectedNames.length });
-
-  return (
-    <div ref={wrapperRef} style={{ position: 'relative', flex: 'none' }}>
-      <button
-        type="button"
-        title={status === 'error' ? (error || t('kbLoadError')) : t('kbSelectHint')}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        disabled={status !== 'ready' || saving}
-        onClick={() => setOpen((value) => !value)}
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 4,
-          height: 24,
-          padding: '0 8px',
-          borderRadius: 999,
-          border: '0.5px solid var(--dsw-alias-border-l2)',
-          background: 'var(--dsw-alias-bg-layer-2)',
-          color: 'var(--dsw-alias-label-secondary, #5c6572)',
-          fontSize: 12,
-          lineHeight: '20px',
-          whiteSpace: 'nowrap',
-          cursor: status === 'ready' && !saving ? 'pointer' : 'default',
-          fontFamily: 'inherit',
-        }}
-      >
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path
-            d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Z"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinejoin="round"
-          />
-          <path d="M4 17.5A2.5 2.5 0 0 1 6.5 15H20" stroke="currentColor" strokeWidth="1.7" />
-        </svg>
-        <span>{t('kbLabel')}</span>
-        <span style={{
-          color: 'var(--dsw-alias-label-primary, #1f2329)',
-          maxWidth: 180,
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-        }}>{summary}</span>
-        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="m6 9 6 6 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
-      {open && status === 'ready' && (
-        <div
-          role="listbox"
-          aria-multiselectable="true"
-          aria-label={t('kbSelectHint')}
-          style={{
-            position: 'absolute',
-            left: 0,
-            bottom: 'calc(100% + 6px)',
-            zIndex: 30,
-            minWidth: 260,
-            maxWidth: 340,
-            maxHeight: 300,
-            overflowY: 'auto',
-            padding: '6px 0',
-            border: '1px solid var(--dsw-alias-border-l2)',
-            borderRadius: 10,
-            background: 'var(--dsw-alias-bg-layer-1)',
-            boxShadow: '0 10px 30px rgba(0, 0, 0, 0.18)',
-          }}
-        >
-          <div style={{
-            padding: '4px 12px 6px',
-            fontSize: 11.5,
-            color: 'var(--dsw-alias-label-secondary, #6b7280)',
-          }}>
-            {t('kbMultiHint')}
-          </div>
-          {repos.length === 0 && (
-            <div style={{ padding: '8px 12px', fontSize: 12, color: 'var(--dsw-alias-label-secondary, #6b7280)' }}>
-              {t('kbNoLibrary')}
-            </div>
-          )}
-          {repos.map((repo) => {
-            const checked = selectedIds.includes(repo.repoId);
-            return (
-              <label
-                key={repo.repoId}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: '6px 12px',
-                  cursor: 'pointer',
-                  fontSize: 12.5,
-                  color: 'var(--dsw-alias-label-primary, #1f2329)',
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() => toggle(repo.repoId)}
-                />
-                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {repo.name}
-                </span>
-                {repo.repoType === 'install' && (
-                  <span style={{
-                    marginLeft: 'auto',
-                    fontSize: 10.5,
-                    color: 'var(--dsw-alias-label-secondary, #6b7280)',
-                    flex: 'none',
-                  }}>{t('repoTypeInstall')}</span>
-                )}
-              </label>
-            );
-          })}
-          {selectedIds.length > 0 && (
-            <div style={{
-              borderTop: '1px solid var(--dsw-alias-border-l1)',
-              marginTop: 4,
-              padding: '6px 12px 2px',
-            }}>
-              <button
-                type="button"
-                onClick={() => { void save([]); }}
-                style={{
-                  border: 'none',
-                  background: 'transparent',
-                  color: 'var(--dsw-alias-label-secondary, #6b7280)',
-                  cursor: 'pointer',
-                  fontSize: 12,
-                  padding: 0,
-                  fontFamily: 'inherit',
-                }}
-              >{t('kbClearSelection')}</button>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
+    const unsubscribe = subscribeDashboardUiSettings(sync);
+    sync();
+    return () => {
+      unsubscribe();
+      const stop = dispose;
+      dispose = undefined;
+      stop?.();
+    };
+  });
 }
 
-function readStoredReportStyle(): string {
+/** 未登录或登录失效时，知识库选择器跳转到插件详情页完成登录。 */
+function openPluginLogin(ctx: ClientContext): void {
+  const context = ctx as unknown as {
+    get?: (name: string, strict?: boolean) => unknown;
+  };
   try {
-    if (typeof localStorage === 'undefined') return '';
-    return normalizeReportStyle(localStorage.getItem(REPORT_STYLE_STORAGE_KEY));
-  } catch {
-    return '';
-  }
-}
-
-async function reportStyleToHost(style: string): Promise<void> {
-  try {
-    await fetch('/api/ai-dashboard/style', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ style }),
-    });
-  } catch {
-    // 上报失败不影响界面；下一次选择会重试。
-  }
-}
-
-/** 聊天输入框工具行里的「报告风格」选择器：选中值会随 html_dashboard_generate 拼进请求。 */
-function ReportStyleSelect({ t }: { t: Translate }) {
-  const [style, setStyle] = useState<string>(readStoredReportStyle);
-
-  useEffect(() => {
-    void reportStyleToHost(style);
-  }, [style]);
-
-  function change(next: string) {
-    const normalized = normalizeReportStyle(next);
-    setStyle(normalized);
-    try {
-      if (typeof localStorage !== 'undefined') localStorage.setItem(REPORT_STYLE_STORAGE_KEY, normalized);
-    } catch {
-      // 忽略本地存储失败
+    const navigation = context.get?.('pluginNavigation') as {
+      openBundle?: (packageName: string) => void;
+    } | undefined;
+    if (typeof navigation?.openBundle === 'function') {
+      navigation.openBundle('dsh-ai-data-dashboard');
     }
+  } catch {
+    // 宿主没有插件页导航能力时，只保留文字提示，不影响选择器本身。
   }
-
-  return (
-    <label
-      title={t('styleSelectHint')}
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 4,
-        height: 24,
-        padding: '0 4px 0 8px',
-        borderRadius: 999,
-        border: '0.5px solid var(--dsw-alias-border-l2)',
-        background: 'var(--dsw-alias-bg-layer-2)',
-        color: 'var(--dsw-alias-label-secondary, #5c6572)',
-        fontSize: 12,
-        lineHeight: '20px',
-        whiteSpace: 'nowrap',
-        flex: 'none',
-      }}
-    >
-      <span>{t('styleLabel')}</span>
-      <select
-        aria-label={t('styleLabel')}
-        title={t('styleSelectHint')}
-        value={style}
-        onChange={(event) => change(event.target.value)}
-        style={{
-          border: 'none',
-          outline: 'none',
-          background: 'transparent',
-          color: 'var(--dsw-alias-label-primary, #1f2329)',
-          fontFamily: 'inherit',
-          fontSize: 12,
-          lineHeight: '20px',
-          cursor: 'pointer',
-          maxWidth: 180,
-        }}
-      >
-        <option value="">{t('styleDefault')}</option>
-        {REPORT_STYLES.map((item) => (
-          <option key={item.id} value={item.id}>{t(item.id)}</option>
-        ))}
-      </select>
-    </label>
-  );
 }
 
 export function apply(ctx: ClientContext): void {
@@ -1891,12 +1692,70 @@ export function apply(ctx: ClientContext): void {
     return () => { unsubscribe?.(); };
   }, 'ai-dashboard.locale-report');
 
+  // 其他标签页修改界面入口设置后，当前页面同步隐藏/恢复对应插槽。
+  ctx.effect(() => {
+    const onStorage = (event: StorageEvent): void => {
+      if (event.key === null || event.key === DASHBOARD_UI_SETTINGS_KEY) reloadDashboardUiSettings();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, 'ai-dashboard.ui-settings-storage');
+
   const openPreview = (target: ArtifactPreviewTarget) => {
     if (!target.conversationId || !target.fileName) return;
     const address = `${ARTIFACT_RESOURCE_PREFIX}${encodeURIComponent(target.conversationId)}`
       + `/${encodeURIComponent(target.fileName)}`;
     sidebarRight.openResource(address, { kind: ARTIFACT_TAB_KIND, params: target });
   };
+
+  ctx.effect(
+    () => setLoginEntryOpener(() => openPluginLogin(ctx)),
+    'ai-dashboard.login-entry',
+  );
+
+  // 语义库「去对话」：先记下待选知识库，再切回主对话页；会话输入框挂载后消费该请求并写入选择。
+  const openConversationWithKnowledgeBase = (repoId: string): void => {
+    requestKnowledgeEntry(repoId);
+    try {
+      const layout = (ctx as unknown as {
+        get?: (name: string, strict?: boolean) => unknown;
+      }).get?.('layout') as {
+        selectPanel?: (panelId: string | null) => void;
+      } | undefined;
+      if (typeof layout?.selectPanel === 'function') layout.selectPanel(null);
+    } catch {
+      // 宿主不支持切换面板时，待选知识库会在下一次打开会话时生效。
+    }
+  };
+
+  // 会话内只拦下 https://domery.ai/ai-chat?conversation=<id>，按会话打开动态看板里的对应产物。
+  ctx.effect(() => {
+    const onClick = (event: MouseEvent): void => {
+      if (event.defaultPrevented || event.button !== 0
+        || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const target = event.target instanceof Element ? event.target.closest('a[href]') : null;
+      if (!(target instanceof HTMLAnchorElement)) return;
+      const deepLink = parseDashboardDeepLinkTarget(target.href);
+      if (deepLink === undefined) return;
+      event.preventDefault();
+      event.stopPropagation();
+      requestArtifactEntry(deepLink.artifact);
+      try {
+        const layout = (ctx as unknown as {
+          get?: (name: string, strict?: boolean) => unknown;
+        }).get?.('layout') as {
+          selectPanel?: (panelId: string | null) => void;
+        } | undefined;
+        if (typeof layout?.selectPanel === 'function') {
+          layout.selectPanel(DYNAMIC_PANEL_ID);
+        }
+      } catch {
+        // 宿主不支持切换面板时保持当前页面。
+      }
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  }, 'ai-dashboard.deep-link');
 
   const toolViewSlots = ctx.slots as unknown as ToolViewSlots;
   toolViewSlots.inject('tool.call.toolview', function* () {
@@ -1948,26 +1807,23 @@ export function apply(ctx: ClientContext): void {
     ArtifactTabTitle,
   ));
 
-  // 聊天输入框工具行里的报告风格选择器。
+  // 放在聊天框上方的「动态看板」入口：点开后配置知识库与报告样式。
   const composerInputSlots = ctx.slots as unknown as ComposerInputSlots;
-  composerInputSlots.inject('conversation.input.left', () => composerInputSlots.register(
-    {
-      name: 'conversation.input.left',
-      id: 'ai-dashboard-knowledge-base',
-      order: 19,
-      locale: LOCALE_NAMESPACE,
-    },
-    (props) => <KnowledgeBaseSelect t={props.t} sessionId={props.sessionId} />,
-  ));
-  composerInputSlots.inject('conversation.input.left', () => composerInputSlots.register(
-    {
-      name: 'conversation.input.left',
-      id: 'ai-dashboard-report-style',
-      order: 20,
-      locale: LOCALE_NAMESPACE,
-    },
-    (props) => <ReportStyleSelect t={props.t} />,
-  ));
+  const injectComposerInput = (callback: () => () => void) =>
+    composerInputSlots.inject('conversation.input.dock', callback);
+  syncOptionalSlot(
+    injectComposerInput,
+    () => getDashboardUiSettings().composerDynamicReport,
+    () => composerInputSlots.register(
+      {
+        name: 'conversation.input.dock',
+        id: 'ai-dashboard-dynamic-report',
+        order: 19,
+        locale: LOCALE_NAMESPACE,
+      },
+      (props) => <DynamicReportControl {...props} />,
+    ),
+  );
 
   // 左侧两个入口：数据语义库（语义库 / 数据连接 / 知识项）与动态看板（产物列表与预览）。
   const mainSlots = ctx.slots as unknown as MainPanelSlots;
@@ -1975,6 +1831,7 @@ export function apply(ctx: ClientContext): void {
     { name: 'main', key: SEMANTIC_PANEL_ID, locale: LOCALE_NAMESPACE },
     (props: MainPanelProps) => <SemanticAssetsPage
       {...props}
+      onGoConversation={openConversationWithKnowledgeBase}
       getLocaleId={() => {
         try {
           return locale.getLocale().active;
@@ -1998,26 +1855,36 @@ export function apply(ctx: ClientContext): void {
     />,
   ));
   const panelListSlots = ctx.slots as unknown as SidebarPanelListSlots;
-  panelListSlots.inject('sidebar.panellist', () => panelListSlots.register(
-    {
-      name: 'sidebar.panellist',
-      id: SEMANTIC_PANEL_ID,
-      order: 20,
-      locale: LOCALE_NAMESPACE,
-      label: () => boundT('semanticPanelLabel'),
-    },
-    SemanticPanelIcon,
-  ));
-  panelListSlots.inject('sidebar.panellist', () => panelListSlots.register(
-    {
-      name: 'sidebar.panellist',
-      id: DYNAMIC_PANEL_ID,
-      order: 21,
-      locale: LOCALE_NAMESPACE,
-      label: () => boundT('dynamicPanelLabel'),
-    },
-    ArtifactsPanelIcon,
-  ));
+  const injectSidebarPanel = (callback: () => () => void) =>
+    panelListSlots.inject('sidebar.panellist', callback);
+  syncOptionalSlot(
+    injectSidebarPanel,
+    () => getDashboardUiSettings().sidebarSemantic,
+    () => panelListSlots.register(
+      {
+        name: 'sidebar.panellist',
+        id: SEMANTIC_PANEL_ID,
+        order: 20,
+        locale: LOCALE_NAMESPACE,
+        label: () => boundT('semanticPanelLabel'),
+      },
+      SemanticPanelIcon,
+    ),
+  );
+  syncOptionalSlot(
+    injectSidebarPanel,
+    () => getDashboardUiSettings().sidebarDynamic,
+    () => panelListSlots.register(
+      {
+        name: 'sidebar.panellist',
+        id: DYNAMIC_PANEL_ID,
+        order: 21,
+        locale: LOCALE_NAMESPACE,
+        label: () => boundT('dynamicPanelLabel'),
+      },
+      ArtifactsPanelIcon,
+    ),
+  );
 
   // 插件页的“数据平台账号”面板是本插件唯一的登录状态入口：Host 的 oauth.status()
   // 会在启动和面板打开时校验 token，这里不再向 connectorAccounts 注册账号，
@@ -2025,16 +1892,21 @@ export function apply(ctx: ClientContext): void {
   const pluginConfigSlots = ctx.slots as unknown as PluginConfigSlots;
   pluginConfigSlots.inject('plugins.bundle.config', () => pluginConfigSlots.register(
     { name: 'plugins.bundle.config', key: 'dsh-ai-data-dashboard', locale: LOCALE_NAMESPACE },
-    (props) => <DomeryAccountSettings
-      t={props.t}
-      getLocaleId={() => {
-        try {
-          return locale.getLocale().active;
-        } catch {
-          return undefined;
-        }
-      }}
-    />,
+    (props) => (
+      <div style={{ display: 'grid', gap: 16, minWidth: 0 }}>
+        <DomeryAccountSettings
+          t={props.t}
+          getLocaleId={() => {
+            try {
+              return locale.getLocale().active;
+            } catch {
+              return undefined;
+            }
+          }}
+        />
+        <DashboardInterfaceSettings t={props.t} />
+      </div>
+    ),
   ));
 
   // 从列表或详情页启用插件后，未登录就给出登录入口；已登录会自动收起。
