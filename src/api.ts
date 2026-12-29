@@ -1,4 +1,4 @@
-/** 数据平台 OpenAPI 客户端：单 endpoint POST + action/params，fetch 可注入便于测试。 */
+/** Axirow OpenAPI 客户端：单 endpoint POST + action/params，fetch 可注入便于测试。 */
 import { classifyMessage, sslFromReason, type ApiErrorKind } from './fragment.ts';
 import { FETCH_MAX_RETRIES, fetchWithRetry, isRetryableHttpStatus } from './fetch-retry.ts';
 
@@ -51,7 +51,7 @@ export interface FileUploadParams {
   description?: string;
 }
 
-/** 数据平台 action=new 的调用方标识：本插件包名。 */
+/** Axirow action=new 的调用方标识：本插件包名。 */
 export const DASHBOARD_CALLER = 'dsh-ai-data-dashboard';
 
 /** action=new 固定使用的模型参数与调用方信息。 */
@@ -297,7 +297,7 @@ export function makeDomeryApi(
         firstError = error;
       }
 
-      // 实测平台 semantic_repo_list 在 repoType=all 时可能返回空列表（即使 user 分组有数据）。
+      // 实测Axirow semantic_repo_list 在 repoType=all 时可能返回空列表（即使 user 分组有数据）。
       // 此时改为查询 user（我的）与 install（数据广场）分组并合并去重。
       const categories = ['user', 'install'];
       const settled = await Promise.allSettled(categories.map((repoType) =>

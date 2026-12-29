@@ -1,4 +1,4 @@
-/** 数据平台授权（授权码 + PKCE）登录流程。 */
+/** Axirow授权（授权码 + PKCE）登录流程。 */
 import { createHash, randomBytes } from 'node:crypto';
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fetchWithRetry } from './fetch-retry.ts';

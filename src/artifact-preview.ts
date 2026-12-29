@@ -11,7 +11,7 @@ import {
 import { rewriteDashboardSqlHtml } from './dashboard-sql.ts';
 import { fetchWithRetry } from './fetch-retry.ts';
 
-/** 只预览 HTML 产物：从数据平台取回 HTML 原文，由同源 iframe 加载。 */
+/** 只预览 HTML 产物：从Axirow取回 HTML 原文，由同源 iframe 加载。 */
 const PREVIEW_CACHE_TTL_MS = 10 * 60 * 1000;
 const MAX_ARTIFACT_BYTES = 40 * 1024 * 1024;
 
@@ -97,10 +97,10 @@ async function loadHtmlBytes(
   const response = await fetchWithRetry(file.fileUrl, { signal });
   if (!response.ok) throw new Error(`读取产物失败：HTTP ${response.status}`);
   const declared = Number(response.headers.get('content-length') ?? '0');
-  if (declared > MAX_ARTIFACT_BYTES) throw new Error('产物过大，请在数据平台中查看。');
+  if (declared > MAX_ARTIFACT_BYTES) throw new Error('产物过大，请去Axirow查看。');
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.byteLength === 0) throw new Error('产物内容为空。');
-  if (bytes.byteLength > MAX_ARTIFACT_BYTES) throw new Error('产物过大，请在数据平台中查看。');
+  if (bytes.byteLength > MAX_ARTIFACT_BYTES) throw new Error('产物过大，请去Axirow查看。');
   return bytes;
 }
 
@@ -133,7 +133,7 @@ export async function handleDomeryArtifactHtml(
       headers: {
         'content-type': 'text/html; charset=utf-8',
         'cache-control': 'private, max-age=300',
-        // 产物页面由数据平台生成，允许其内联脚本与外部 CDN 资源在预览 iframe 内运行。
+        // 产物页面由Axirow生成，允许其内联脚本与外部 CDN 资源在预览 iframe 内运行。
         'content-security-policy': "default-src * data: blob: 'unsafe-inline' 'unsafe-eval'",
       },
     });

@@ -127,7 +127,7 @@ test('normalizeDashboardSqlRequest：支持 action 信封与旧扁平请求，�
   }).error ?? '', /params/);
 });
 
-test('handleDashboardSql：POST 同源转发 execute_dashboard_sql action，并保留平台响应', async () => {
+test('handleDashboardSql：POST 同源转发 execute_dashboard_sql action，并保留Axirow响应', async () => {
   const calls = [];
   globalThis.fetch = async (url, init) => {
     calls.push({ url: String(url), init, body: JSON.parse(init.body) });
@@ -197,10 +197,10 @@ test('handleDashboardSql：兼容扁平 body，拒绝跨站、缺参数、错误
   );
   assert.equal(noToken.status, 401);
   assert.equal((await noToken.json()).message, '请点击下方按钮登录');
-  assert.equal(fetchCalled, 1, '校验失败的请求不应调用数据平台');
+  assert.equal(fetchCalled, 1, '校验失败的请求不应调用Axirow');
 });
 
-test('handleDashboardSql：平台错误映射为 HTTP 状态并返回页面可读的 errorMsg', async () => {
+test('handleDashboardSql：Axirow错误映射为 HTTP 状态并返回页面可读的 errorMsg', async () => {
   globalThis.fetch = async () => new Response(JSON.stringify({
     code: 40001,
     message: 'token expired',

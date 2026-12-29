@@ -1011,7 +1011,7 @@ function fieldValidationMessage(field: EngineField, value: unknown, t: Translate
         return `${t('validationFieldPattern', { name: field.label })}${field.tips ? `：${field.tips}` : ''}`;
       }
     } catch {
-      // 平台返回了非法正则时不让本地校验阻塞提交。
+      // Axirow返回了非法正则时不让本地校验阻塞提交。
     }
   }
   return '';
@@ -1922,7 +1922,7 @@ function ConnectionExplorer({
     }, controller.signal)
       .then((raw) => {
         if (controller.signal.aborted) return;
-        const items = normalizeRepoList(raw).items;
+        const items = normalizeRepoList(raw).items.filter((repo) => repo.repoType !== 'install');
         setRepos({ items, loading: false, error: '' });
         setRepoId((current) => (
           current && items.some((repo) => repo.repoId === current)
@@ -2258,7 +2258,7 @@ export function SkillsPanel({
     pageSize: number;
     total?: number;
     hasMore?: boolean;
-  }>({ items: [], loading: false, error: '', pageNo: 1, pageSize: 20 });
+  }>({ items: [], loading: false, error: '', pageNo: 1, pageSize: 3 });
   const recommendedSeq = useRef(0);
 
   useEffect(() => {
@@ -2400,7 +2400,7 @@ export function SkillsPanel({
       const raw = await skillsQuery<unknown>('recommended-queries', {
         repoId,
         pageNo,
-        pageSize: 20,
+        pageSize: 3,
       });
       if (seq !== recommendedSeq.current) return;
       const list = normalizeRecommendedQuestionList(raw);
@@ -2645,7 +2645,7 @@ export function SkillsPanel({
               <button type="button" style={styles.outlineButton} onClick={() => { void openRepoDetail(repo); }}>
                 {t('commonDetail')}
               </button>
-              {onAskRecommended && (
+              {onAskRecommended && repo.repoType === 'install' && (
                 <button
                   type="button"
                   style={styles.outlineButton}
@@ -2672,7 +2672,7 @@ export function SkillsPanel({
                 </>
               )}
             </div>
-            {onAskRecommended && recommendedRepoId === repo.repoId && (
+            {onAskRecommended && repo.repoType === 'install' && recommendedRepoId === repo.repoId && (
               <div style={{ marginTop: 2, paddingTop: 10, borderTop: `1px solid ${colors.border}` }}>
                 <div style={styles.between}>
                   <strong style={{ fontSize: 12.5 }}>{t('recommendedQuestionsTitle')}</strong>
@@ -2710,7 +2710,7 @@ export function SkillsPanel({
                 )}
                 {recommendedState.items.length > 0 && (
                   <div style={{ display: 'grid', gap: 6, marginTop: 8 }}>
-                    {recommendedState.items.map((question, index) => (
+                    {recommendedState.items.slice(0, 3).map((question, index) => (
                       <button
                         key={`${question.id || index}:${question.name}`}
                         type="button"
@@ -2730,7 +2730,7 @@ export function SkillsPanel({
                         <div style={{ fontSize: 12.5, lineHeight: '19px', fontWeight: 500, wordBreak: 'break-word' }}>
                           {question.name}
                         </div>
-                        {question.description && (
+                        {question.description && question.description.trim() !== question.name.trim() && (
                           <div style={{ ...styles.hint, marginTop: 2, wordBreak: 'break-word' }}>
                             {question.description}
                           </div>
@@ -2738,15 +2738,6 @@ export function SkillsPanel({
                       </button>
                     ))}
                   </div>
-                )}
-                {recommendedState.items.length > 0 && (
-                  <Pagination
-                    t={t}
-                    pageNo={recommendedState.pageNo}
-                    {...(recommendedState.total !== undefined ? { total: recommendedState.total } : {})}
-                    hasMore={recommendedState.hasMore ?? false}
-                    onPage={(next) => { void loadRecommendedQuestions(repo.repoId, next); }}
-                  />
                 )}
               </div>
             )}
@@ -2941,7 +2932,7 @@ export function SkillsPanel({
                 {t('repoGoConversation')}
               </button>
             )}
-            {selectedLib && (
+            {selectedLib && selectedLib.repoType !== 'install' && (
               <>
                 <button
                   type="button"
@@ -3029,6 +3020,9 @@ export function SkillsPanel({
               </div>
             </div>
             {selectedLib?.description && <p style={{ ...styles.desc, marginTop: 6 }}>{selectedLib.description}</p>}
+            {selectedLib?.repoType === 'install' && (
+              <div style={{ ...styles.hint, marginTop: 6 }}>{t('knowledgeDataPlazaReadonly')}</div>
+            )}
             {knowledgeItems.error && <ErrorNotice error={knowledgeItems.error} t={t} style={{ marginTop: 10 }} />}
             {(knowledgeItems.loading || knowledgeLibs.loading) && (
               <div style={{ ...styles.hint, marginTop: 10 }}>{t('commonLoading')}</div>
@@ -3250,7 +3244,7 @@ export function SkillsPanel({
         </Modal>
       )}
 
-      {knowledgeCreateDialog === 'register' && selectedKnowledgeLib && (
+      {knowledgeCreateDialog === 'register' && selectedKnowledgeLib && selectedKnowledgeLib.repoType !== 'install' && (
         <KnowledgeRegisterDialog
           t={t}
           repo={selectedKnowledgeLib}
@@ -3280,7 +3274,7 @@ export function SkillsPanel({
         />
       )}
 
-      {knowledgeCreateDialog === 'upload' && selectedKnowledgeLib && (
+      {knowledgeCreateDialog === 'upload' && selectedKnowledgeLib && selectedKnowledgeLib.repoType !== 'install' && (
         <KnowledgeUploadDialog
           t={t}
           repo={selectedKnowledgeLib}

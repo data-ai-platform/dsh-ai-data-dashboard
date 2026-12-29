@@ -78,7 +78,7 @@ test('工具清单：16 个语义库 / 知识项 / 数据连接与元数据工�
   assert.equal(tools.data_connection_verify.parameters.properties.params.additionalProperties, true);
 });
 
-test('无 token 时返回 domery-token 提示，不调用平台', async () => {
+test('无 token 时返回 domery-token 提示，不调用Axirow', async () => {
   await rm(tokenFile, { force: true });
   requestLog = [];
   const args = { repoType: 'all' };
@@ -416,6 +416,15 @@ test('knowledge_item_create：从数据连接注册表创建知识项并返回�
   const meta = metaOf(tools.knowledge_item_create, {}, value);
   assert.equal(meta.kind, 'domery-crud');
   assert.equal(meta.data.failCount, 1);
+
+  const blocked = await tools.knowledge_item_create.execute({
+    repoId: 'market-3e99134e-0abb-4da7-94fc-5d44a82dd19d',
+    connectionId: '1001',
+    tableIds: ['orders'],
+  }, exec());
+  assert.match(blocked.text, /数据广场语义库不支持添加知识项/);
+  assert.equal(metaOf(tools.knowledge_item_create, {}, blocked).kind, 'domery-error');
+  assert.equal(requestLog.length, 1, '数据广场不应调用 datasource_register');
 
   await assert.rejects(
     tools.knowledge_item_create.execute({ repoId: 'r-1', connectionId: '1001', tableIds: [] }, exec()),

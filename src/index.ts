@@ -21,23 +21,23 @@ export const inject = ['tools', 'skills', 'systemPrompt'];
 
 
 const PROMPT = `## AI 数据看板
-本插件提供两部分能力：数据平台语义库 / 知识项 / 数据连接管理，以及基于所选知识库或分析结论生成动态 HTML 看板（问题分析由数据平台完成）。不负责本地查数、生成 PPT、插画报告或提供会话文件下载。
+本插件提供两部分能力：Axirow语义库 / 知识项 / 数据连接管理，以及基于所选知识库或分析结论生成动态 HTML 看板（问题分析由Axirow完成）。不负责本地查数、生成 PPT、插画报告或提供会话文件下载。
 
 ### 语义库、知识项与数据连接
 用户要查看、创建、修改或删除语义库时，使用 semantic_repo_list / semantic_repo_detail / semantic_repo_create / semantic_repo_update / semantic_repo_delete。列表可用 repoType 与分页；更新至少传 name 或 desc 之一；删除前先确认 repoId 并向用户确认，删除是软删且可能因已发布/已分享被拒绝。
-数据广场语义库（repoType=install / repoId 以 market- 开头）只支持查看详情与知识项，不支持编辑和删除；不要对其调用 semantic_repo_update 或 semantic_repo_delete。
-用户要管理数据连接时，先用 data_connection_engines 查看引擎与参数字段，再用 data_connection_list / data_connection_detail / data_connection_create / data_connection_update / data_connection_delete / data_connection_verify。connectionId 必填；params 的字段结构按引擎描述准备，密码等敏感信息只提交给平台，绝不在回复中复述；引擎变更等高风险操作可传 confirm=true；删除前先确认连接未被语义库引用。
-用户要看语义库下的知识项时，使用 knowledge_item_list（repoId 必填，可按 keyword 过滤）。知识项以语义库为维度管理，不要按数据连接维度管理；开放文档没有通用的知识项 CRUD action，更新/删除不要编造，创建走下面的数据连接导入或文件上传。如果要查看数据连接下的数据库/表元数据，可使用 data_database_list / data_table_list（只读，parentPath 用数据库节点的 path）；平台开放接口不支持建库、删库、改表等 DDL。
+数据广场语义库（repoType=install / repoId 以 market- 开头）只支持查看详情与知识项，不支持编辑、删除和添加知识项；不要对其调用 semantic_repo_update、semantic_repo_delete 或 knowledge_item_create。
+用户要管理数据连接时，先用 data_connection_engines 查看引擎与参数字段，再用 data_connection_list / data_connection_detail / data_connection_create / data_connection_update / data_connection_delete / data_connection_verify。connectionId 必填；params 的字段结构按引擎描述准备，密码等敏感信息只提交给Axirow，绝不在回复中复述；引擎变更等高风险操作可传 confirm=true；删除前先确认连接未被语义库引用。
+用户要看语义库下的知识项时，使用 knowledge_item_list（repoId 必填，可按 keyword 过滤）。知识项以语义库为维度管理，不要按数据连接维度管理；开放文档没有通用的知识项 CRUD action，更新/删除不要编造，创建走下面的数据连接导入或文件上传。如果要查看数据连接下的数据库/表元数据，可使用 data_database_list / data_table_list（只读，parentPath 用数据库节点的 path）；Axirow开放接口不支持建库、删库、改表等 DDL。
 用户要创建知识项时：可从已有数据连接把表导入语义库，调用 knowledge_item_create（repoId、connectionId、tableIds，内部 action=datasource_register）；页面也支持上传文件到指定语义库创建知识项（multipart file_upload）。两者都是非幂等写操作，失败后不要直接原样重试；上传文件前先确认语义库 ID。
 执行写操作前确认目标 ID，完成后返回关键结果与 ID；鉴权失败按下方登录流程处理。
 
 ### 动态 HTML 看板
 当用户要求把数据报告 / 分析结论生成动态 HTML 看板、HTML 页面或网页时：
 - 如果用户提供了结论正文：调用 html_dashboard_generate，传入 conclusion（保留原意、关键数字与口径，不要自行改写或编造结论中的数据；如有原分析会话可同时传入 conversation_id）。
-- 如果用户只给了问题或分析需求、没有结论文本：不要要求用户先提供结论，也不要在本地编造数据结论。先看聊天框下方是否已选知识库；未选时调用 semantic_repo_list 获取语义库列表（repoType=all，覆盖我的与数据广场），结合用户问题推荐 1 到 N 个相关语义库并说明选择理由，等待用户确认或按用户指定后，调用 html_dashboard_generate 传入 question 和 repo_ids，由数据平台基于所选知识库分析并生成动态 HTML 看板。按 data-report-html 技能执行。
-发起后调用 html_dashboard_poll（传入返回的 conversation_id 和 message_id）等待完成，返回 pending 或 timeout 时继续调用；完成后调用 html_dashboard_fetch_artifact，传入 conversation_id、artifact_type="html" 和 html_dashboard_poll 返回的结论，定位动态看板产物并取得数据平台查看链接；最后把用户引导到数据平台查看/编辑产物（产物卡片上的「预览」也可以在 DSH 侧边栏打开）。若工具结果返回数据平台会话链接（https://domery.ai/ai-chat?conversation=...），也在回复中把它作为可点击的 Markdown 链接提供；在 DSH 窗口内点击会直接打开「动态看板」里的对应产物（外部点击则进入数据平台会话页）。不要在插件里下载文件，不要调用 present，也不要提供 fileUrl 或下载链接。动态 HTML 看板生成可能需要几分钟。
-聊天框下方的「知识库」选择器支持多选并按当前会话保存；html_dashboard_generate 在未显式传 repo_ids / repo_id 时，会自动把选中的全部语义库作为 repo_info 传给数据平台，并把 tool_info 固定为 html-dashboard 动态看板，无需在 conclusion 里重复知识库。
-聊天输入框里的「报告样式」选择器由插件自动把选中的样式（如 科技蓝风、学术报告风 等）拼进 html_dashboard_generate 的请求，无需在 conclusion 里重复样式，也不要改写用户选定的样式。
+- 如果用户只给了问题或分析需求、没有结论文本：不要要求用户先提供结论，也不要在本地编造数据结论。如果用户消息带有「请直接使用当前已选知识库…不要再推荐知识库或让用户确认」的提示（来自推荐问题），说明知识库已经在会话中选中，直接调用 html_dashboard_generate 传入 question（不要先调用 semantic_repo_list，也不要再让用户确认）。否则先看聊天框下方是否已选知识库；未选时调用 semantic_repo_list 获取语义库列表（repoType=all，覆盖我的与数据广场），结合用户问题推荐 1 到 N 个相关语义库并说明选择理由，等待用户确认或按用户指定后，调用 html_dashboard_generate 传入 question 和 repo_ids，由Axirow基于所选知识库分析并生成动态 HTML 看板。按 ai-data-dashboard 技能执行。
+发起后调用 html_dashboard_poll（传入返回的 conversation_id 和 message_id）等待完成，返回 pending 或 timeout 时继续调用；完成后调用 html_dashboard_fetch_artifact，传入 conversation_id、artifact_type="html" 和 html_dashboard_poll 返回的结论，定位看板产物并取得去Axirow查看/编辑链接；最后把用户引导去Axirow查看/编辑产物（产物卡片上的「预览」也可以在 DSH 侧边栏打开）。若工具结果返回Axirow会话链接（https://domery.ai/ai-chat?conversation=...），也在回复中把它作为可点击的 Markdown 链接提供；在 DSH 窗口内点击会直接打开「看板」里的对应产物（外部点击则进入Axirow会话页）。不要在插件里下载文件，不要调用 present，也不要提供 fileUrl 或下载链接。动态 HTML 看板生成可能需要几分钟。
+聊天框下方的「数据语义库」选择器支持多选并按当前会话保存；html_dashboard_generate 在未显式传 repo_ids / repo_id 时，会自动把选中的全部语义库作为 repo_info 传给Axirow，并把 tool_info 固定为 html-dashboard 看板，无需在 conclusion 里重复知识库。
+聊天输入框里的「报告样式」选择器由插件自动把选中的样式（如 学术报告风、黑金商务风 等）拼进 html_dashboard_generate 的请求，无需在 conclusion 里重复样式，也不要改写用户选定的样式。
 没有登录或鉴权失败时，调用 html_dashboard_oauth_login 发起 OAuth2 授权，授权按钮由卡片展示，不要向用户展开回调地址或链接参数，并在本轮结束；用户完成授权后调用 html_dashboard_oauth_login_wait 检查结果。用户直接给出 token 时调用 html_dashboard_set_token 保存。`;
 
 type GetService = (name: string) => unknown;
@@ -107,7 +107,7 @@ export function apply(ctx: Context, config: DomeryConfig): void {
     getOrigin,
     verifyToken: createDomeryTokenVerifier(config),
   });
-  // 启动就校验一次数据平台登录状态（60 秒内复用结果）；插件页的账号区读同一份状态。
+  // 启动就校验一次Axirow登录状态（60 秒内复用结果）；插件页的账号区读同一份状态。
   void oauth.status().catch(() => undefined);
   // 工具描述与插入的指令跟随 DSH 界面语言；客户端把当前语言上报后按需重建工具。
   let activeLocale: ToolLocale = 'zh';
@@ -208,7 +208,7 @@ export function apply(ctx: Context, config: DomeryConfig): void {
       scoped.effect(() => scoped.webServer.register({
         kind: 'exact',
         path: oauth.callbackPath,
-        // 回调来自数据平台的跨站跳转，必须匿名可访问；state + PKCE 在 handler 内校验。
+        // 回调来自Axirow的跨站跳转，必须匿名可访问；state + PKCE 在 handler 内校验。
         auth: 'anonymous',
         handler: (request, response) => oauth.handleCallback(request as never, response as never),
       }), 'ai-dashboard.oauth-callback');
@@ -341,7 +341,7 @@ export function apply(ctx: Context, config: DomeryConfig): void {
           path: DASHBOARD_SQL_ROUTE,
           methods: ['POST'],
           requestBody: 'buffered',
-          // 预览 HTML 通过宿主转发到这里，再由 Host 调用平台 execute_dashboard_sql action。
+          // 预览 HTML 通过宿主转发到这里，再由 Host 调用Axirow execute_dashboard_sql action。
           fetch: (request) => handleDashboardSql(config, request),
         });
         return () => { void dispose(); };
@@ -353,7 +353,7 @@ export function apply(ctx: Context, config: DomeryConfig): void {
           methods: ['GET', 'DELETE'],
           requestBody: 'buffered',
           // 左侧「HTML 看板」面板读取/移除已生成的产物记录。
-          fetch: (request) => handleDomeryArtifactsApi(config.tokenFile, request),
+          fetch: (request) => handleDomeryArtifactsApi(config.tokenFile, request, config.platformUrlPrefix),
         });
         return () => { void dispose(); };
       }, 'ai-dashboard.artifacts-api');

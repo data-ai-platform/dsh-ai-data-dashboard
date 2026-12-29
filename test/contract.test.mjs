@@ -67,7 +67,7 @@ test('lastCompletedMessage: status=0 才取最后一条 content', () => {
   );
 });
 
-test('pollMessageState: 0 完成、1 处理中、其他或缺失 status 视为平台报错', () => {
+test('pollMessageState: 0 完成、1 处理中、其他或缺失 status 视为Axirow报错', () => {
   assert.deepEqual(
     pollMessageState({ data: [{ status: 0, content: '完成结论', message_id: 'm-0' }] }),
     { state: 'complete', content: '完成结论', messageId: 'm-0' },
@@ -101,7 +101,7 @@ test('pollMessageState: 0 完成、1 处理中、其他或缺失 status 视为�
     { state: 'error', status: '2', message: '优先错误信息', messageId: '' },
   );
 
-  // 缺失 status（含没有 status 字段）也属于非 0/1，按平台报错处理。
+  // 缺失 status（含没有 status 字段）也属于非 0/1，按Axirow报错处理。
   assert.deepEqual(
     pollMessageState({ data: [{ message_id: 's-missing', message_type: 'system', content: '没有 status' }] }),
     { state: 'error', status: '', message: '没有 status', messageId: 's-missing' },
@@ -200,7 +200,7 @@ test('messageIdFrom 与 HTML 产物选择', () => {
   );
 });
 
-test('错误分类与平台链接', () => {
+test('错误分类与Axirow链接', () => {
   assert.equal(classifyMessage('token expired'), 'auth');
   assert.equal(classifyMessage('鉴权服务暂时不可用'), 'auth-service');
   assert.equal(classifyMessage('参数错误'), 'business');
@@ -282,7 +282,7 @@ test('makeDomeryApi: action/params 请求格式与 Bearer 头', async () => {
     model_id: '13',
     thinking_enabled: true,
     repo_info: [{ type: 'table_repo', values: ['repo-kb'] }],
-    tool_info: { tool_name: 'html-dashboard', html_style_name: '腾讯蓝平台风', tool_code: 3 },
+    tool_info: { tool_name: 'html-dashboard', tool_code: 3 },
   });
   assert.deepEqual(calls[0].body, {
     action: 'new',
@@ -290,7 +290,7 @@ test('makeDomeryApi: action/params 请求格式与 Bearer 头', async () => {
       content: '请把结论生成 HTML',
       conversation_id: 'c-src',
       repo_info: [{ type: 'table_repo', values: ['repo-kb'] }],
-      tool_info: { tool_name: 'html-dashboard', html_style_name: '腾讯蓝平台风', tool_code: 3 },
+      tool_info: { tool_name: 'html-dashboard', tool_code: 3 },
       model_id: '20210',
       thinking_enabled: false,
       caller_type: 'dsh',
@@ -353,7 +353,7 @@ test('makeDomeryApi: 临时性 5xx 自动重试三次后成功', async () => {
   assert.equal(result.code, 0);
 });
 
-test('semanticRepoList: repoType=all 平台返回空列表时按分组回退并去重', async () => {
+test('semanticRepoList: repoType=all Axirow返回空列表时按分组回退并去重', async () => {
   const calls = [];
   const api = makeDomeryApi({ apiUrl: 'https://example.test/api', token: 'T', timeoutMs: 1000 }, async (_url, init) => {
     const body = JSON.parse(init.body);

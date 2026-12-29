@@ -106,13 +106,13 @@ test('apply: 22 工具 + 1 SkillProvider + 1 系统提示段落，覆盖资产�
   assert.equal(state.sections[0].order, 117);
   const prompt = state.sections[0].text;
   assert.match(prompt, /^## AI 数据看板\n/);
-  assert.doesNotMatch(prompt, /HTML 看板（数据平台）/);
+  assert.doesNotMatch(prompt, /HTML 看板（Axirow）/);
   assert.match(prompt, /html_dashboard_generate/);
   assert.match(prompt, /html_dashboard_poll/);
   assert.match(prompt, /html_dashboard_fetch_artifact/);
   assert.match(prompt, /artifact_type="html"/);
   assert.match(prompt, /html_dashboard_oauth_login/);
-  assert.match(prompt, /data-report-html/);
+  assert.match(prompt, /ai-data-dashboard/);
   assert.match(prompt, /semantic_repo_list/);
   assert.match(prompt, /semantic_repo_create/);
   assert.match(prompt, /data_connection_engines/);
@@ -136,7 +136,7 @@ test('apply: 22 工具 + 1 SkillProvider + 1 系统提示段落，覆盖资产�
   assert.equal(provider.name, 'ai-dashboard');
   const candidates = await provider.list({});
   assert.equal(candidates.length, 1);
-  assert.equal(candidates[0].name, 'data-report-html');
+  assert.equal(candidates[0].name, 'ai-data-dashboard');
   assert.equal(candidates[0].source, 'bundled');
   const skill = await provider.get(candidates[0], {});
   assert.match(skill.content, /html_dashboard_set_token/);

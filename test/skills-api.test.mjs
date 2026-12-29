@@ -55,7 +55,7 @@ async function withToken() {
   await writeFile(tokenFile, 'domery_sk_test_token');
 }
 
-test('无 token 时返回 401 NO_TOKEN，且不会调用平台', async () => {
+test('无 token 时返回 401 NO_TOKEN，且不会调用Axirow', async () => {
   await rm(tokenFile, { force: true });
   requestLog = [];
   const response = await handle(request('/repos'));
@@ -144,10 +144,10 @@ test('语义库参数校验：空名称、空 patch、缺少 repoId', async () =
 
   response = await handle(request('/repo', { method: 'GET' }));
   assert.equal(response.status, 400);
-  assert.equal(requestLog.length, 0, '校验失败时不应调用平台');
+  assert.equal(requestLog.length, 0, '校验失败时不应调用Axirow');
 });
 
-test('数据广场语义库：更新与删除直接拒绝，不调用平台', async () => {
+test('数据广场语义库：更新与删除直接拒绝，不调用Axirow', async () => {
   await withToken();
   requestLog = [];
   const marketId = 'market-384b5ed5-f335-c9ce-379f-f2eb4669a191';
@@ -353,6 +353,18 @@ test('知识项创建：从数据连接注册表映射 datasource_register', asy
   });
   assert.equal((await json(response)).data.success_count, 1);
 
+  const blocked = await handle(request('/knowledge-item-register', {
+    method: 'POST',
+    body: {
+      repoId: 'market-3e99134e-0abb-4da7-94fc-5d44a82dd19d',
+      connectionId: '1001',
+      tables: [{ tableId: 'orders' }],
+    },
+  }));
+  assert.equal(blocked.status, 403);
+  assert.equal((await json(blocked)).error.code, 'READ_ONLY');
+  assert.equal(requestLog.length, 1, '数据广场不应调用 datasource_register');
+
   response = await handle(request('/knowledge-item-register', {
     method: 'POST',
     body: { repoId: 'r-1', connectionId: '1001', tables: [] },
@@ -387,6 +399,13 @@ test('知识项创建：multipart 文件上传到 file_upload，校验类型与�
   assert.equal(formLog[0].get('description'), '测试');
   assert.equal(formLog[0].get('file').name, 'notes.md');
   assert.equal((await json(response)).data.itemId, 'i-new');
+
+  const blocked = await handle(createForm(goodFile, {
+    repoId: 'market-3e99134e-0abb-4da7-94fc-5d44a82dd19d',
+  }));
+  assert.equal(blocked.status, 403);
+  assert.equal((await json(blocked)).error.code, 'READ_ONLY');
+  assert.equal(formLog.length, 1, '数据广场不应调用 file_upload');
 
   response = await handle(createForm(new File(['x'], 'evil.exe'), { repoId: 'r-1' }));
   assert.equal(response.status, 400);

@@ -122,7 +122,7 @@ test('html_dashboard_oauth_login：未开始时 wait 返回 none，login 返回�
   assert.match(login.text, /html_dashboard_oauth_login_wait/);
   assert.equal(
     login.text,
-    '已生成授权链接。请在下方卡片中点击「打开授权页面」完成授权，完成后调用 html_dashboard_oauth_login_wait 检查登录结果。',
+    '已生成授权链接。请在下方卡片中点击「去Axirow授权」完成授权，完成后调用 html_dashboard_oauth_login_wait 检查登录结果。',
   );
   assert.doesNotMatch(login.text, /redirect_uri|127\.0\.0\.1:63164/);
   assert.equal('redirectUri' in loginMeta, false);
@@ -157,7 +157,6 @@ test('html_dashboard_generate：追加动态 HTML 看板指令，支持在原分
   );
   assert.deepEqual(request.params.tool_info, {
     tool_name: 'html-dashboard',
-    html_style_name: '腾讯蓝平台风',
     tool_code: 3,
   });
   const meta = metaOf(tools.html_dashboard_generate, args, value);
@@ -256,7 +255,7 @@ test('html_dashboard_poll：等待 HTML 生成完成并返回 Markdown 结论', 
   await assert.rejects(() => tools.html_dashboard_poll.execute({ conversation_id: '  ' }, exec()), /conversation_id 是必填参数/);
 });
 
-test('html_dashboard_poll：平台消息 status 不是 0/1 时立即按平台错误返回', async () => {
+test('html_dashboard_poll：Axirow消息 status 不是 0/1 时立即按Axirow错误返回', async () => {
   await writeFile(tokenFile, 'test-token');
   let pollCount = 0;
   fakeFetch = async (_url, init) => {
@@ -274,16 +273,16 @@ test('html_dashboard_poll：平台消息 status 不是 0/1 时立即按平台错
   assert.equal(meta.kind, 'domery-poll');
   assert.equal(meta.status, 'error');
   assert.equal(meta.attempts, 1);
-  assert.equal(pollCount, 1, '平台报错后应停止轮询，不能等到超时');
-  assert.match(meta.message, /^数据平台返回错误状态/);
+  assert.equal(pollCount, 1, 'Axirow报错后应停止轮询，不能等到超时');
+  assert.match(meta.message, /^Axirow返回错误状态/);
   assert.match(meta.message, /status=2/);
   assert.match(meta.message, /模型配额不足/);
   assert.match(polled.text, /^任务失败：/);
   assert.match(polled.text, /模型配额不足/);
-  assert.match(polled.text, /请打开数据平台查看任务详情：https:\/\/domery\.ai\/ai-chat\?conversation=conv-err/);
+  assert.match(polled.text, /请去Axirow查看任务详情：https:\/\/domery\.ai\/ai-chat\?conversation=conv-err/);
 });
 
-test('html_dashboard_fetch_artifact：只按结论定位 HTML 产物，返回数据平台查看链接且不下载', async () => {
+test('html_dashboard_fetch_artifact：只按结论定位 HTML 产物，返回去Axirow查看/编辑链接且不下载', async () => {
   await writeFile(tokenFile, 'test-token');
   const files = [
     { name: '旧报告.pptx', type: 'file', isLeaf: true, fileUrl: 'https://files.test/old.pptx' },
@@ -329,7 +328,7 @@ test('html_dashboard_fetch_artifact：只按结论定位 HTML 产物，返回数
     assert.equal(calls[0].action, 'workspace_files');
     assert.doesNotMatch(value.text, /files\.test/);
     assert.doesNotMatch(value.text, /请调用 present/);
-    assert.match(value.text, /数据平台/);
+    assert.match(value.text, /Axirow/);
     assert.ok(value.text.includes('https://domery.ai/ai-chat?conversation=conv-artifact'));
     assert.doesNotMatch(value.text, /ai-dashboard=artifact/);
   }
@@ -388,24 +387,23 @@ test('401 返回结构化鉴权错误；参数错误抛异常', async () => {
 test('报告风格：styles 列表与 normalizeReportStyle', async () => {
   const { REPORT_STYLES, normalizeReportStyle, reportStyleLabel } = await import('../src/styles.ts');
   assert.deepEqual(REPORT_STYLES.map((s) => s.id), [
-    'styleTechBlue', 'styleAcademicReport', 'styleBlackGoldBusiness', 'styleDataDashboard',
+    'styleAcademicReport', 'styleBlackGoldBusiness', 'styleDataDashboard',
     'styleComic', 'styleIvoryBusiness', 'styleCyberpunk',
   ]);
   assert.deepEqual(REPORT_STYLES.map((s) => s.label), [
-    'Tech Blue', 'Academic Report', 'Black Gold Business', 'Data Dashboard',
+    'Academic Report', 'Black Gold Business', 'Data Dashboard',
     'Comic', 'Ivory Business', 'Cyberpunk',
   ]);
-  assert.equal(normalizeReportStyle('styleTechBlue'), 'styleTechBlue');
   assert.equal(normalizeReportStyle('styleCyberpunk'), 'styleCyberpunk');
   assert.equal(normalizeReportStyle('unknown'), '');
   assert.equal(normalizeReportStyle(''), '');
   assert.equal(normalizeReportStyle(undefined), '');
-  assert.equal(reportStyleLabel('styleTechBlue'), 'Tech Blue');
-  assert.equal(reportStyleLabel('styleTechBlue', 'zh'), '科技蓝风');
+  assert.equal(reportStyleLabel('styleAcademicReport'), 'Academic Report');
+  assert.equal(reportStyleLabel('styleAcademicReport', 'zh'), '学术报告风');
   assert.equal(reportStyleLabel('styleCyberpunk', 'zh'), '赛博朋克风');
   assert.equal(reportStyleLabel('styleDataDashboard', 'en'), 'Data Dashboard');
   assert.deepEqual(REPORT_STYLES.map((s) => s.labelZh), [
-    '科技蓝风', '学术报告风', '黑金商务风', '数据看板风',
+    '学术报告风', '黑金商务风', '数据看板风',
     '漫画风', '象牙白商务风', '赛博朋克风',
   ]);
 });
@@ -433,19 +431,18 @@ test('html_dashboard_generate：把选中的报告风格拼进指令，默认不
   );
   assert.deepEqual(request.params.tool_info, {
     tool_name: 'html-dashboard',
-    html_style_name: '腾讯蓝平台风',
     tool_code: 3,
   });
 
-  style = 'styleTechBlue';
+  style = 'styleAcademicReport';
   const value = await styled.html_dashboard_generate.execute({ conclusion: '结论' }, exec());
   assert.equal(
     request.params.content,
-    '结论\n\n请使用这个结论生成动态HTML看板，并将产物的详细路径写到结论中\n\n请使用「科技蓝风」生成动态HTML看板。',
+    '结论\n\n请使用这个结论生成动态HTML看板，并将产物的详细路径写到结论中\n\n请使用「学术报告风」生成动态HTML看板。',
   );
-  assert.equal(request.params.tool_info.html_style_name, '腾讯蓝平台风');
-  assert.match(value.text, /报告样式：科技蓝风。/);
-  assert.doesNotMatch(value.text, /styleTechBlue/);
+  assert.equal(request.params.tool_info.html_style_name, '学术汇报风');
+  assert.match(value.text, /报告样式：学术报告风。/);
+  assert.doesNotMatch(value.text, /styleAcademicReport/);
 
   style = 'styleCyberpunk';
   await styled.html_dashboard_generate.execute({ conclusion: '结论\n\n请使用这个结论生成动态HTML看板，并将产物的详细路径写到结论中' }, exec());
@@ -535,7 +532,6 @@ test('html_dashboard_generate：支持仅传 question 并使用多选的 repo_id
   ]);
   assert.deepEqual(request.params.tool_info, {
     tool_name: 'html-dashboard',
-    html_style_name: '腾讯蓝平台风',
     tool_code: 3,
   });
   assert.match(value.text, /知识库：repo-1、repo-2/);

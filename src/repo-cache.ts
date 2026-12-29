@@ -1,4 +1,4 @@
-/** 聊天框动态报告的语义库列表缓存：避免每次挂载输入框都等待平台列表接口。 */
+/** 聊天框动态报告的语义库列表缓存：避免每次挂载输入框都等待Axirow列表接口。 */
 import type { SemanticRepo } from './skills.ts';
 
 export const SEMANTIC_REPO_CACHE_TTL_MS = 60_000;

@@ -29,6 +29,15 @@ test('插件包名为 dsh-ai-data-dashboard，并与 patch 和客户端模块 ID
   assert.match(source, /plugins\.bundle\.activation', key: 'dsh-ai-data-dashboard'/);
 });
 
+test('插件市场图标：package.json icon 指向文稿中的 axirow.png 副本', () => {
+  const manifest = readJson('package.json');
+  assert.equal(manifest.icon, 'assets/axirow.png');
+  assert.ok(manifest.files.includes('assets'));
+  const icon = readFileSync(join(root, manifest.icon));
+  assert.ok(icon.byteLength > 0 && icon.byteLength <= 256 * 1024);
+  assert.deepEqual([...icon.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+});
+
 test('插件介绍：locale meta、详情文档与动图齐全', () => {
   const manifest = readJson('package.json');
   assert.equal(manifest.files.includes('locale'), true);
@@ -45,7 +54,7 @@ test('插件介绍：locale meta、详情文档与动图齐全', () => {
     'knowledge_item_list',
     'knowledge_item_create',
   ]);
-  assert.deepEqual(manifest.dshx.contributes.skills, ['data-report-html']);
+  assert.deepEqual(manifest.dshx.contributes.skills, ['ai-data-dashboard']);
 
   const detailImage = { zh: 'previews/domery-gallery-zh.webp', en: 'previews/domery-gallery-en.webp' };
   for (const [locale, detail] of [['zh', 'docs/DETAIL.zh.md'], ['en', 'docs/DETAIL.md']]) {
@@ -179,7 +188,7 @@ test('国际化字典包含数据语义库与动态看板两个侧边栏入口�
     }
   }
   assert.equal(readJson('locale/zh.json').messages.semanticPanelLabel, '数据语义库');
-  assert.equal(readJson('locale/zh.json').messages.dynamicPanelLabel, '动态看板');
+  assert.equal(readJson('locale/zh.json').messages.dynamicPanelLabel, '看板');
   assert.equal(readJson('locale/zh.json').messages.artifactsTabOverview, '总览');
   // 左侧面板顶部是「总览 + 每个产物一个 tab」，点开 tab / 预览都在面板内就地加载 iframe，不切换主面板。
   const source = readFileSync(join(root, 'src/client/index.tsx'), 'utf8');
@@ -235,9 +244,11 @@ test('聊天框动态报告入口：合并知识库与报告样式，点开后�
     assert.ok(messages[key], key);
     assert.ok(en[key], key);
   }
-  assert.equal(messages.dynamicReportLabel, '动态看板');
-  assert.equal(messages.dynamicReportTriggerAria, '动态看板：{summary}');
-  assert.equal(en.dynamicReportLabel, 'Dynamic dashboard');
+  assert.equal(messages.dynamicReportLabel, '看板');
+  assert.equal(messages.kbLabel, '数据语义库');
+  assert.equal(messages.kbNone, '未选择数据语义库');
+  assert.equal(messages.dynamicReportTriggerAria, '看板：{summary}');
+  assert.equal(en.dynamicReportLabel, 'Dashboard');
   for (const key of ['styleLabel', 'styleDefault', 'styleSelectHint']) assert.ok(en[key], key);
 });
 
@@ -307,9 +318,14 @@ test('语义库推荐问题：展示、刷新并点击开启新会话预填问�
   assert.match(panel, /loadRecommendedQuestions\(repo\.repoId, recommendedState\.pageNo\)/);
   assert.match(panel, /onAskRecommended\(repo\.repoId, question\.name\)/);
   assert.match(source, /openConversationWithRecommendedQuestion = \(repoId: string, question: string\)/);
+  assert.match(source, /const prompt = `\/ai-data-dashboard 请直接使用当前已选知识库[^`]*\$\{question\.trim\(\)\}`/);
   assert.match(source, /startSession\(undefined, \{ prompt, whenDraftExists: 'replace' \}\)/);
   assert.match(source, /onAskRecommended=\{openConversationWithRecommendedQuestion\}/);
   assert.match(source, /export const inject = \[[^\]]*'uiWorkspace'/);
+  assert.equal((panel.match(/onAskRecommended && repo\.repoType === 'install'/g) ?? []).length, 2);
+  assert.match(panel, /pageSize: 3/);
+  assert.match(panel, /recommendedState\.items\.slice\(0, 3\)\.map/);
+  assert.match(panel, /question\.description\.trim\(\) !== question\.name\.trim\(\)/);
 });
 
 test('已登录后账号栏和账号设置不再显示重新登录按钮', () => {
@@ -390,7 +406,6 @@ test('报告风格文案：中文界面用中文名，英文界面用英文名',
   const zh = readJson('locale/zh.json').messages;
   const en = readJson('locale/en.json').messages;
   const pairs = [
-    ['styleTechBlue', '科技蓝风', 'Tech Blue'],
     ['styleAcademicReport', '学术报告风', 'Academic Report'],
     ['styleBlackGoldBusiness', '黑金商务风', 'Black Gold Business'],
     ['styleDataDashboard', '数据看板风', 'Data Dashboard'],
@@ -457,4 +472,16 @@ test('数据资产管理界面：四个页签、双语 CRUD 文案与 Skills 路
   assert.match(host, /name: 'data_table_list'/);
   assert.match(host, /name: 'knowledge_item_list'/);
   assert.match(host, /name: 'knowledge_item_create'/);
+});
+
+test('数据广场语义库知识项只读：隐藏添加入口并展示只读提示', () => {
+  const panel = readFileSync(join(root, 'src/client/skills-panel.tsx'), 'utf8');
+  const zh = readJson('locale/zh.json').messages;
+  const en = readJson('locale/en.json').messages;
+  assert.equal(typeof zh.knowledgeDataPlazaReadonly, 'string');
+  assert.equal(typeof en.knowledgeDataPlazaReadonly, 'string');
+  assert.match(panel, /selectedLib && selectedLib\.repoType !== 'install' && \(/);
+  assert.match(panel, /knowledgeDataPlazaReadonly/);
+  assert.match(panel, /selectedKnowledgeLib && selectedKnowledgeLib\.repoType !== 'install'/);
+  assert.match(panel, /filter\(\(repo\) => repo\.repoType !== 'install'\)/);
 });

@@ -1,5 +1,5 @@
 /**
- * 浏览器端通过同源 /api/ai-dashboard/skills/* 路由访问数据平台 OpenAPI。
+ * 浏览器端通过同源 /api/ai-dashboard/skills/* 路由访问Axirow OpenAPI。
  *
  * 这些路由注册在 Host 的 connection.fetch 上，只有本机会话所有者能够访问；
  * token 只从配置文件读取，不会发送给浏览器，也不会出现在错误信息中。
@@ -164,7 +164,7 @@ export function createSkillsApiHandler(config: DomeryConfig) {
   return async function handleSkillsApi(request: Request): Promise<Response> {
     try {
       if (request.method !== 'GET' && !sameOrigin(request)) {
-        return fail(403, 'FORBIDDEN', '拒绝跨站修改数据平台资产');
+        return fail(403, 'FORBIDDEN', '拒绝跨站修改Axirow资产');
       }
       const url = new URL(request.url);
       if (url.pathname !== SKILLS_API_PREFIX && !url.pathname.startsWith(`${SKILLS_API_PREFIX}/`)) {
@@ -396,6 +396,9 @@ export function createSkillsApiHandler(config: DomeryConfig) {
         const repoId = asString(body.repoId);
         const connectionId = asString(body.connectionId);
         if (!repoId) return fail(400, 'INVALID_INPUT', 'repoId 不能为空');
+        if (isDataPlazaRepoId(repoId)) {
+          return fail(403, 'READ_ONLY', '数据广场语义库不支持添加知识项');
+        }
         if (!connectionId) return fail(400, 'INVALID_INPUT', 'connectionId 不能为空');
         const rawTables = Array.isArray(body.tables) ? body.tables : [];
         const tables: Record<string, string>[] = [];
@@ -452,6 +455,9 @@ export function createSkillsApiHandler(config: DomeryConfig) {
         }
         const repoId = asString(form.get('repoId'));
         if (!repoId) return fail(400, 'INVALID_INPUT', 'repoId 不能为空');
+        if (isDataPlazaRepoId(repoId)) {
+          return fail(403, 'READ_ONLY', '数据广场语义库不支持添加知识项');
+        }
         const name = asString(form.get('name'));
         const description = asString(form.get('description'));
         return dataResponse(await api.uploadFile(

@@ -80,7 +80,7 @@ test.after(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-test('HTML 预览：从数据平台取回 HTML 原文，自动改写看板 SQL fetch 并缓存', async () => {
+test('HTML 预览：从Axirow取回 HTML 原文，自动改写看板 SQL fetch 并缓存', async () => {
   const first = await handleDomeryArtifactHtml(config, htmlRequest());
   assert.equal(first.status, 200);
   assert.equal(first.headers.get('content-type'), 'text/html; charset=utf-8');
@@ -125,7 +125,7 @@ test('HTML 预览：没有登录时返回 502 提示', async () => {
   assert.match(await response.text(), /还没有登录/);
 });
 
-test('HTML 预览：数据平台或文件请求失败时返回可读错误', async () => {
+test('HTML 预览：Axirow或文件请求失败时返回可读错误', async () => {
   globalThis.fetch = async () => new Response('bad gateway', { status: 502 });
   const response = await handleDomeryArtifactHtml(config, htmlRequest('conv-5', 'report.html'));
   assert.equal(response.status, 502);

@@ -1,4 +1,4 @@
-/** 数据平台知识库接口的鉴权失败识别。 */
+/** Axirow知识库接口的鉴权失败识别。 */
 
 /** 读取接口失败时返回的 error.code，用于区分未登录与普通加载失败。 */
 export async function knowledgeErrorCode(response: Response): Promise<string> {

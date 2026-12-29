@@ -1,13 +1,13 @@
 /**
  * 动态看板 SQL 查询桥接。
  *
- * 数据平台生成的 HTML 原先直接 POST 到数据平台的
- * `/external/knowledge-workshop/query/execute_dashboard_sql`，这依赖数据平台站点的
+ * Axirow生成的 HTML 原先直接 POST 到Axirow的
+ * `/external/knowledge-workshop/query/execute_dashboard_sql`，这依赖Axirow站点的
  * 浏览器登录态，在 DSH 预览 iframe 中无法使用。这里：
  * 1. 读取 HTML 后，把该 fetch 地址替换为 DSH 同源路由，并把请求体包成
  *    `{ action: 'execute_dashboard_sql', params: { ... } }`；
  * 2. 在预览 iframe 中注入一个 postMessage 桥，由宿主页面调用同源路由；
- * 3. 同源路由在 Host 侧用插件 token 调用数据平台的 `execute_dashboard_sql` action。
+ * 3. 同源路由在 Host 侧用插件 token 调用Axirow的 `execute_dashboard_sql` action。
  */
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -208,7 +208,7 @@ function apiErrorStatus(error: DomeryApiError): number {
   }
 }
 
-/** POST /api/ai-dashboard/dashboard-sql：同源预览调用数据平台 execute_dashboard_sql。 */
+/** POST /api/ai-dashboard/dashboard-sql：同源预览调用Axirow execute_dashboard_sql。 */
 export async function handleDashboardSql(
   config: DomeryConfig,
   request: Request,
@@ -348,7 +348,7 @@ function injectBridgeScript(html: string): string {
 }
 
 /**
- * 每次从数据平台读取 HTML 后调用：
+ * 每次从Axirow读取 HTML 后调用：
  * - 替换旧的 execute_dashboard_sql fetch 地址；
  * - 把其请求体改为 `{ action, params }` 信封；
  * - 注入 iframe postMessage 桥，让沙箱预览也能通过宿主执行查询。

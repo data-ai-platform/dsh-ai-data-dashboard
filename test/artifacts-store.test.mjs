@@ -141,6 +141,17 @@ test('handleDomeryArtifactsApi：GET 列表、DELETE 移除、缺参数返回 40
   assert.equal(listBody.artifacts.length, 1);
   assert.equal(listBody.artifacts[0].fileName, 'dash.html');
 
+  // 已落盘的旧记录可能还是旧域名：接口返回时按当前配置的域名重建Axirow链接。
+  const migrated = await handleDomeryArtifactsApi(
+    tokenFile,
+    new Request('http://127.0.0.1/api/ai-dashboard/artifacts'),
+    'https://domery.ai/ai-chat?conversation=',
+  );
+  assert.equal(
+    (await migrated.json()).artifacts[0].platformUrl,
+    'https://domery.ai/ai-chat?conversation=conv-9',
+  );
+
   const bad = await handleDomeryArtifactsApi(tokenFile, new Request('http://127.0.0.1/api/ai-dashboard/artifacts?conversationId=conv-9', {
     method: 'DELETE',
   }));

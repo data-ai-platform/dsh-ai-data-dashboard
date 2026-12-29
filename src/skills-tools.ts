@@ -1,7 +1,7 @@
 /**
- * 数据平台语义库 / 知识项 / 数据连接 / 数据库与表元数据 Agent 工具。
+ * Axirow语义库 / 知识项 / 数据连接 / 数据库与表元数据 Agent 工具。
  *
- * 工具名与平台 OpenAPI action 同名，参数遵循接口文档（camelCase）。
+ * 工具名与Axirow OpenAPI action 同名，参数遵循接口文档（camelCase）。
  * 所有写操作都要求显式 id，列表、详情、引擎和元数据读取为并发安全。
  */
 import { defineTool, type JsonValue, type ToolDefinition } from '@deepseek-ai/dsh-tools';
@@ -60,9 +60,9 @@ function presentResultMeta(result: { isError: boolean; meta?: JsonValue }) {
     : undefined;
   if (!meta) return undefined;
   if (meta.kind === 'domery-token') return { card: 'generic' as const, title: 'Token' };
-  if (meta.kind === 'domery-error') return { card: 'generic' as const, title: '数据平台 · 调用失败' };
+  if (meta.kind === 'domery-error') return { card: 'generic' as const, title: 'Axirow · 调用失败' };
   if (meta.kind === 'domery-crud') {
-    return { card: 'generic' as const, title: `数据平台 · ${String(meta.action ?? '操作')}` };
+    return { card: 'generic' as const, title: `Axirow · ${String(meta.action ?? '操作')}` };
   }
   return undefined;
 }
@@ -85,7 +85,7 @@ function connectionLine(connection: DataConnection): string {
 }
 
 function enginesDigest(engines: ConnectionEngine[]): string {
-  if (engines.length === 0) return '平台没有返回可用的数据连接引擎。';
+  if (engines.length === 0) return 'Axirow没有返回可用的数据连接引擎。';
   return engines.map((engine) => {
     const auth = engine.authTypes.length > 0 ? `，鉴权方式：${engine.authTypes.join('、')}` : '';
     const fields = engine.fields.length > 0
@@ -118,8 +118,8 @@ export function dashboardSkillsTools(
   const listRepos = defineTool({
     name: 'semantic_repo_list',
     description: copy(
-      '查询数据平台语义库列表（action=semantic_repo_list）。返回 repoId、名称、描述、类型等；用于管理语义库前先查看现有库。可选 repoType=all/user/install（全部 / 我的 / 数据广场），pageNo 从 1 开始，pageSize 默认 100。',
-      'List semantic libraries on the data platform (action=semantic_repo_list), including repoId, name, description and type. Optional repoType=all/user/install (all / my libraries / Data Plaza), pageNo starts at 1, pageSize defaults to 100.',
+      '查询Axirow语义库列表（action=semantic_repo_list）。返回 repoId、名称、描述、类型等；用于管理语义库前先查看现有库。可选 repoType=all/user/install（全部 / 我的 / 数据广场），pageNo 从 1 开始，pageSize 默认 100。',
+      'List semantic libraries on Axirow (action=semantic_repo_list), including repoId, name, description and type. Optional repoType=all/user/install (all / my libraries / Data Plaza), pageNo starts at 1, pageSize defaults to 100.',
     ),
     parameters: {
       repoType: {
@@ -149,7 +149,7 @@ export function dashboardSkillsTools(
         const shown = list.items.slice(0, MAX_LIST_ITEMS);
         const total = list.total ?? list.items.length;
         const head = list.items.length === 0
-          ? '数据平台没有返回语义库。'
+          ? 'Axirow没有返回语义库。'
           : `共 ${total} 个语义库${list.items.length > shown.length ? `，先展示前 ${shown.length} 个` : ''}：`;
         const text = list.items.length === 0
           ? head
@@ -212,7 +212,7 @@ export function dashboardSkillsTools(
   const createRepo = defineTool({
     name: 'semantic_repo_create',
     description: copy(
-      '创建语义库（action=semantic_repo_create）。name 必填，desc 可选；同一用户下重名会被平台拒绝。',
+      '创建语义库（action=semantic_repo_create）。name 必填，desc 可选；同一用户下重名会被Axirow拒绝。',
       'Create a semantic library (action=semantic_repo_create). name is required and desc is optional.',
     ),
     parameters: {
@@ -306,7 +306,7 @@ export function dashboardSkillsTools(
   const deleteRepo = defineTool({
     name: 'semantic_repo_delete',
     description: copy(
-      '删除语义库（action=semantic_repo_delete，软删，库下知识项一并软删，不可恢复）。repoId 必填；已发布或已分享的库平台会拒绝；数据广场语义库（market- 开头）不支持删除。执行前先向用户确认目标库。',
+      '删除语义库（action=semantic_repo_delete，软删，库下知识项一并软删，不可恢复）。repoId 必填；已发布或已分享的库Axirow会拒绝；数据广场语义库（market- 开头）不支持删除。执行前先向用户确认目标库。',
       'Delete a semantic library (action=semantic_repo_delete; soft delete, also soft-deletes its items). Published or shared libraries may be rejected; Data Plaza libraries (market- prefix) cannot be deleted. Confirm with the user first.',
     ),
     parameters: {
@@ -331,7 +331,7 @@ export function dashboardSkillsTools(
           'semantic_repo_delete',
           `已删除语义库 ${repoId}`,
           result.data ?? { repoId },
-          `已删除语义库（repoId=${repoId}）。该操作是软删，平台接口不提供回收站恢复。`,
+          `已删除语义库（repoId=${repoId}）。该操作是软删，Axirow接口不提供回收站恢复。`,
         );
       } catch (error) {
         return errorOutput(error, config, 'semantic_repo_delete');
@@ -344,7 +344,7 @@ export function dashboardSkillsTools(
   const listEngines = defineTool({
     name: 'data_connection_engines',
     description: copy(
-      '查询平台启用的数据连接引擎及其连接参数表单描述（action=data_connection_engines）。创建或更新数据连接前先调用，按返回的 engineCode / authType / 字段准备 params。',
+      '查询Axirow启用的数据连接引擎及其连接参数表单描述（action=data_connection_engines）。创建或更新数据连接前先调用，按返回的 engineCode / authType / 字段准备 params。',
       'List enabled connection engines and their parameter field descriptions (action=data_connection_engines). Call before creating or updating a connection.',
     ),
     parameters: {},
@@ -398,7 +398,7 @@ export function dashboardSkillsTools(
         const shown = list.items.slice(0, MAX_LIST_ITEMS);
         const total = list.total ?? list.items.length;
         const head = list.items.length === 0
-          ? '数据平台没有返回数据连接。'
+          ? 'Axirow没有返回数据连接。'
           : `共 ${total} 个数据连接${list.items.length > shown.length ? `，先展示前 ${shown.length} 个` : ''}：`;
         const text = list.items.length === 0 ? head : `${head}\n${shown.map(connectionLine).join('\n')}`;
         return resultOutput(
@@ -507,7 +507,7 @@ export function dashboardSkillsTools(
           'data_connection_create',
           `已创建数据连接「${name}」`,
           payload,
-          `已创建数据连接「${name}」（connectionId=${createdId || '未返回'}，engine=${payload.engineCode}）。凭证已提交给平台，不会在回复中显示。`,
+          `已创建数据连接「${name}」（connectionId=${createdId || '未返回'}，engine=${payload.engineCode}）。凭证已提交给Axirow，不会在回复中显示。`,
         );
       } catch (error) {
         return errorOutput(error, config, 'data_connection_create');
@@ -587,7 +587,7 @@ export function dashboardSkillsTools(
   const deleteConnection = defineTool({
     name: 'data_connection_delete',
     description: copy(
-      '删除数据连接（action=data_connection_delete）。connectionId 必填。若连接被语义库引用，平台会拒绝并返回引用信息；执行前先向用户确认。',
+      '删除数据连接（action=data_connection_delete）。connectionId 必填。若连接被语义库引用，Axirow会拒绝并返回引用信息；执行前先向用户确认。',
       'Delete a data connection (action=data_connection_delete). Rejected if referenced by semantic libraries. Confirm with the user first.',
     ),
     parameters: {
@@ -683,7 +683,7 @@ export function dashboardSkillsTools(
   const listDatabases = defineTool({
     name: 'data_database_list',
     description: copy(
-      '查询数据连接下的数据库节点列表（action=data_database_list，只读）。connectionId 必填；节点中的 path 可作为 data_table_list 的 parentPath。平台不支持建库/删库等 DDL。',
+      '查询数据连接下的数据库节点列表（action=data_database_list，只读）。connectionId 必填；节点中的 path 可作为 data_table_list 的 parentPath。Axirow不支持建库/删库等 DDL。',
       'List database nodes under a connection (action=data_database_list, read-only). Use node.path as parentPath for data_table_list.',
     ),
     parameters: {
@@ -805,7 +805,7 @@ export function dashboardSkillsTools(
   const listKnowledgeItems = defineTool({
     name: 'knowledge_item_list',
     description: copy(
-      '查询指定语义库下的知识项详情列表（只读；使用平台 repo_list 并传 need_item_detail=true，返回 items 及其 fields 字段信息）。repoId 必填，可按 keyword 过滤。知识项以语义库为维度管理，不要按数据连接维度管理；开放文档没有提供知识项的创建/更新/删除 action。',
+      '查询指定语义库下的知识项详情列表（只读；使用Axirow repo_list 并传 need_item_detail=true，返回 items 及其 fields 字段信息）。repoId 必填，可按 keyword 过滤。知识项以语义库为维度管理，不要按数据连接维度管理；开放文档没有提供知识项的创建/更新/删除 action。',
       'List knowledge items with details under a semantic library (read-only; calls repo_list with need_item_detail=true to include item fields). Requires repoId and accepts an optional keyword. Knowledge items belong to semantic libraries, not data connections; no item CRUD actions are documented.',
     ),
     parameters: {
@@ -857,8 +857,8 @@ export function dashboardSkillsTools(
   const createKnowledgeItems = defineTool({
     name: 'knowledge_item_create',
     description: copy(
-      '从已有数据连接把表批量导入指定语义库创建知识项（内部 action=datasource_register）。repoId、connectionId、tableIds 必填；tableIds 传不含库名前缀的表名，可先用 data_database_list / data_table_list 查看。该操作非幂等、可能耗时到分钟级，失败后不要直接原样重试。',
-      'Import tables from an existing data connection into a semantic library as knowledge items (action=datasource_register). Requires repoId, connectionId, and tableIds (bare table names). Non-idempotent and may take minutes; do not blindly retry after failure.',
+      '从已有数据连接把表批量导入指定语义库创建知识项（内部 action=datasource_register）。repoId、connectionId、tableIds 必填；tableIds 传不含库名前缀的表名，可先用 data_database_list / data_table_list 查看。数据广场语义库为只读，不能添加知识项。该操作非幂等、可能耗时到分钟级，失败后不要直接原样重试。',
+      'Import tables from an existing data connection into a semantic library as knowledge items (action=datasource_register). Requires repoId, connectionId, and tableIds (bare table names). Data Plaza semantic libraries are read-only and cannot have knowledge items added. Non-idempotent and may take minutes; do not blindly retry after failure.',
     ),
     parameters: {
       repoId: { type: 'string', required: true, description: copy('目标语义库 ID', 'Target semantic library repoId') },
@@ -882,6 +882,9 @@ export function dashboardSkillsTools(
     async execute(args, exec): Promise<ToolValue> {
       const repoId = args.repoId.trim();
       if (!repoId) throw new Error('knowledge_item_create: repoId 是必填参数');
+      if (isDataPlazaRepoId(repoId)) {
+        return errorOutput(new Error('数据广场语义库不支持添加知识项'), config, 'knowledge_item_create');
+      }
       const connectionId = asString(args.connectionId).trim();
       if (!connectionId) throw new Error('knowledge_item_create: connectionId 是必填参数');
       const tableIds = (args.tableIds ?? []).map((entry) => String(entry).trim()).filter(Boolean);

@@ -145,26 +145,26 @@ function titleFor(meta: DomeryMeta): string {
     case 'domery-artifact-request': return `${ARTIFACT_LABEL} · 已发起`;
     case 'domery-artifact': return `${ARTIFACT_LABEL} · ${meta.fileName || '产物'}`;
     case 'domery-poll': return `HTML 生成结果 · ${meta.status}`;
-    case 'domery-error': return `数据平台 · ${meta.tool} 调用失败`;
+    case 'domery-error': return `Axirow · ${meta.tool} 调用失败`;
   }
 }
 
 function oauthLoginText(): string {
-  return '已生成授权链接。请在下方卡片中点击「打开授权页面」完成授权，完成后调用 html_dashboard_oauth_login_wait 检查登录结果。';
+  return '已生成授权链接。请在下方卡片中点击「去Axirow授权」完成授权，完成后调用 html_dashboard_oauth_login_wait 检查登录结果。';
 }
 
 function oauthWaitText(result: OAuthLoginResult): string {
   switch (result.status) {
     case 'authorized':
-      return '数据平台授权成功，token 已保存。可以继续调用数据平台工具。';
+      return 'Axirow授权成功，token 已保存。可以继续调用Axirow工具。';
     case 'pending':
-      return '授权尚未完成。请让用户点击卡片中的「打开数据平台授权页面」完成授权，然后再调用 html_dashboard_oauth_login_wait。';
+      return '授权尚未完成。请让用户点击卡片中的「去Axirow授权」完成授权，然后再调用 html_dashboard_oauth_login_wait。';
     case 'failed':
-      return `数据平台授权失败：${result.message}。请重新调用 html_dashboard_oauth_login 发起授权。`;
+      return `Axirow授权失败：${result.message}。请重新调用 html_dashboard_oauth_login 发起授权。`;
     case 'expired':
-      return '数据平台授权已过期，请重新调用 html_dashboard_oauth_login 发起授权。';
+      return 'Axirow授权已过期，请重新调用 html_dashboard_oauth_login 发起授权。';
     default:
-      return '当前没有进行中的数据平台授权，请先调用 html_dashboard_oauth_login。';
+      return '当前没有进行中的Axirow授权，请先调用 html_dashboard_oauth_login。';
   }
 }
 
@@ -195,9 +195,9 @@ export function domeryTools(
 
   const setToken = defineTool({
     name: 'html_dashboard_set_token',
-    description: '保存数据平台 token。用户从数据平台 Token 页面复制 token 并交给助手时调用；后续所有数据平台工具都从该文件读取 token。参数 token 为用户给出的原始 token 字符串。',
+    description: '保存Axirow token。用户从Axirow Token 页面复制 token 并交给助手时调用；后续所有Axirow工具都从该文件读取 token。参数 token 为用户给出的原始 token 字符串。',
     parameters: {
-      token: { type: 'string', required: true, description: '用户从数据平台 Token 页面复制的 token' },
+      token: { type: 'string', required: true, description: '用户从Axirow Token 页面复制的 token' },
     },
     output: {
       schema: OUTPUT_SCHEMA,
@@ -222,7 +222,7 @@ export function domeryTools(
 
   const oauthLogin = defineTool({
     name: 'html_dashboard_oauth_login',
-    description: '发起数据平台授权登录（公开客户端 + PKCE）。授权链接显示在卡片中；没有 token 或鉴权失败时调用。让用户在浏览器完成授权，再调用 html_dashboard_oauth_login_wait 获取结果。',
+    description: '发起Axirow授权登录（公开客户端 + PKCE）。授权链接显示在卡片中；没有 token 或鉴权失败时调用。让用户在浏览器完成授权，再调用 html_dashboard_oauth_login_wait 获取结果。',
     parameters: {},
     output: {
       schema: OUTPUT_SCHEMA,
@@ -251,7 +251,7 @@ export function domeryTools(
 
   const oauthLoginWait = defineTool({
     name: 'html_dashboard_oauth_login_wait',
-    description: '等待并检查数据平台授权结果。用户完成浏览器授权后调用；授权成功会保存 token，随后可以继续调用其他数据平台工具。',
+    description: '等待并检查Axirow授权结果。用户完成浏览器授权后调用；授权成功会保存 token，随后可以继续调用其他Axirow工具。',
     parameters: {},
     output: {
       schema: OUTPUT_SCHEMA,
@@ -274,7 +274,7 @@ export function domeryTools(
         return errorOutput(error, config, 'html_dashboard_oauth_login_wait');
       }
     },
-    presentCall: () => ({ card: 'generic', title: '数据平台 · 检查授权', kind: 'fetch' }),
+    presentCall: () => ({ card: 'generic', title: 'Axirow · 检查授权', kind: 'fetch' }),
     presentResult: resultPresenter,
   });
 
@@ -291,7 +291,7 @@ export function domeryTools(
     en: 'Please analyze the question using the selected knowledge bases, generate a dynamic HTML dashboard, and write the artifact path into the conclusion.',
   } as const;
 
-  /** 聊天框选了报告风格时，把它拼到发给数据平台的指令里。 */
+  /** 聊天框选了报告风格时，把它拼到发给Axirow的指令里。 */
   const styleInstruction = (style: string, locale: ToolLocale): string => {
     const label = reportStyleLabel(style, locale);
     return locale === 'zh'
@@ -302,8 +302,8 @@ export function domeryTools(
   const makeHtml = defineTool({
     name: 'html_dashboard_generate',
     description: buildLocale === 'en'
-      ? `Start dynamic HTML dashboard generation on the data platform from either a data report conclusion or a user question plus selected knowledge bases. For a conclusion, appends "${instruction.en}" and calls new with tool_info html-dashboard. For a question only (no conclusion), appends "${questionInstruction.en}" and sends the selected knowledge bases as repo_info so the platform analyzes the question and generates the dashboard. Pass conclusion or question (at least one); optionally pass repo_ids or repo_id to select knowledge bases, otherwise the knowledge bases selected under the composer are used. Optionally pass conversation_id to continue an existing analysis conversation. Returns conversation_id and message_id; then call html_dashboard_poll and html_dashboard_fetch_artifact (artifact_type="html") to locate the artifact and get its link. Never download the file.`
-      : `根据数据报告结论或用户问题（配合所选知识库）在数据平台发起动态 HTML 看板生成。传 conclusion 时在结论末尾追加「${instruction.zh}」；只传 question 时追加「${questionInstruction.zh}」，并把所选知识库作为 repo_info 发给平台，由平台基于知识库分析并生成看板。至少传 conclusion 或 question 之一；可用 repo_ids（或 repo_id）显式指定知识库，未传时自动使用聊天框下方选择的知识库；可选传 conversation_id 在原会话中继续。调用 new 时同时传 tool_info（html-dashboard）。返回 conversation_id 和 message_id；接着用 html_dashboard_poll 等待完成，再用 html_dashboard_fetch_artifact（artifact_type="html"）定位产物并给出数据平台查看链接，不下载文件。`,
+      ? `Start dynamic HTML dashboard generation on Axirow from either a data report conclusion or a user question plus selected knowledge bases. For a conclusion, appends "${instruction.en}" and calls new with tool_info html-dashboard. For a question only (no conclusion), appends "${questionInstruction.en}" and sends the selected knowledge bases as repo_info so Axirow analyzes the question and generates the dashboard. Pass conclusion or question (at least one); optionally pass repo_ids or repo_id to select knowledge bases, otherwise the knowledge bases selected under the composer are used. Optionally pass conversation_id to continue an existing analysis conversation. Returns conversation_id and message_id; then call html_dashboard_poll and html_dashboard_fetch_artifact (artifact_type="html") to locate the artifact and get its link. Never download the file.`
+      : `根据数据报告结论或用户问题（配合所选知识库）在Axirow发起动态 HTML 看板生成。传 conclusion 时在结论末尾追加「${instruction.zh}」；只传 question 时追加「${questionInstruction.zh}」，并把所选知识库作为 repo_info 发给Axirow，由Axirow基于知识库分析并生成看板。至少传 conclusion 或 question 之一；可用 repo_ids（或 repo_id）显式指定知识库，未传时自动使用聊天框下方选择的知识库；可选传 conversation_id 在原会话中继续。调用 new 时同时传 tool_info（html-dashboard）。返回 conversation_id 和 message_id；接着用 html_dashboard_poll 等待完成，再用 html_dashboard_fetch_artifact（artifact_type="html"）定位产物并给出Axirow查看链接，不下载文件。`,
     parameters: {
       conclusion: {
         type: 'string',
@@ -314,8 +314,8 @@ export function domeryTools(
       question: {
         type: 'string',
         description: buildLocale === 'en'
-          ? 'User question or analysis request when no conclusion exists; the platform analyzes it with the selected knowledge bases and generates the dashboard'
-          : '用户的问题或分析需求；没有现成结论时使用，平台会基于所选知识库分析并生成看板',
+          ? 'User question or analysis request when no conclusion exists; Axirow analyzes it with the selected knowledge bases and generates the dashboard'
+          : '用户的问题或分析需求；没有现成结论时使用，Axirow会基于所选知识库分析并生成看板',
       },
       conversation_id: {
         type: 'string',
@@ -385,9 +385,10 @@ export function domeryTools(
       if (!alreadyInstructed) parts.push(baseInstruction[locale]);
       if (style) parts.push(styleInstruction(style, locale));
       const content = parts.join('\n\n');
+      const styleName = reportStylePlatformName(style);
       const toolInfo = {
         tool_name: 'html-dashboard',
-        html_style_name: reportStylePlatformName(style),
+        ...(styleName ? { html_style_name: styleName } : {}),
         tool_code: 3,
       };
       const repoInfo = repoIds.length > 0
@@ -401,7 +402,7 @@ export function domeryTools(
           tool_info: toolInfo,
         });
         const conversationId = conversationIdFrom(result) || sourceConversationId;
-        if (!conversationId) throw new Error('数据平台没有返回 conversation_id');
+        if (!conversationId) throw new Error('Axirow没有返回 conversation_id');
         const messageId = messageIdFrom(result);
         const link = platformUrl(config.platformUrlPrefix, conversationId);
         const meta: DomeryMeta = {
@@ -426,11 +427,11 @@ export function domeryTools(
           ? `Dynamic HTML dashboard generation started: conversation_id=${conversationId}${messageId ? `, message_id=${messageId}` : ''}. `
             + `Call html_dashboard_poll with conversation_id${messageId ? ' and message_id' : ''} until it finishes, `
             + `then call html_dashboard_fetch_artifact with conversation_id, artifact_type="html" and the html_dashboard_poll conclusion to get the artifact card and the link. `
-            + `Do not download the file, do not call present. View on the data platform: ${link}`
+            + `Do not download the file, do not call present. View / edit on Axirow: ${link}`
           : `已发起动态 HTML 看板生成，conversation_id=${conversationId}${messageId ? `，message_id=${messageId}` : ''}。`
             + `请调用 html_dashboard_poll（传入 conversation_id${messageId ? ' 和 message_id' : ''}）等待完成，`
-            + `完成后调用 html_dashboard_fetch_artifact（传入 conversation_id、artifact_type="html" 和 html_dashboard_poll 返回的结论）获取产物卡片和数据平台查看链接。`
-            + `不要下载文件，也不要调用 present。平台查看：${link}`) + styleNote + repoNote;
+            + `完成后调用 html_dashboard_fetch_artifact（传入 conversation_id、artifact_type="html" 和 html_dashboard_poll 返回的结论）获取产物卡片和去Axirow查看/编辑链接。`
+            + `不要下载文件，也不要调用 present。去Axirow查看/编辑：${link}`) + styleNote + repoNote;
         return output(meta, text);
       } catch (error) {
         return errorOutput(error, config, 'html_dashboard_generate');
@@ -442,7 +443,7 @@ export function domeryTools(
 
   const html_dashboard_poll = defineTool({
     name: 'html_dashboard_poll',
-    description: '轮询数据平台 HTML 生成会话结果，直到对应的 system 消息 status 为 0 后返回生成结论。status 1 表示处理中继续等待；status 不是 0 或 1（或缺失）视为平台报错，立即返回 error。传入 html_dashboard_generate 返回的 conversation_id；如果工具返回了 message_id，建议一并传入，避免取到旧消息。单次调用默认最长等待 30 分钟（maxWaitMs=1800000），仍在处理时返回 pending 或 timeout，可再次调用继续等待。',
+    description: '轮询Axirow HTML 生成会话结果，直到对应的 system 消息 status 为 0 后返回生成结论。status 1 表示处理中继续等待；status 不是 0 或 1（或缺失）视为Axirow报错，立即返回 error。传入 html_dashboard_generate 返回的 conversation_id；如果工具返回了 message_id，建议一并传入，避免取到旧消息。单次调用默认最长等待 30 分钟（maxWaitMs=1800000），仍在处理时返回 pending 或 timeout，可再次调用继续等待。',
     parameters: {
       conversation_id: {
         type: 'string',
@@ -485,12 +486,12 @@ export function domeryTools(
               attempts,
               waitedMs: Date.now() - started,
               message: 'HTML 生成完成',
-            }, `${polled.content}\n\n平台查看：${link}`);
+            }, `${polled.content}\n\n去Axirow查看/编辑：${link}`);
           }
           if (polled?.state === 'error') {
             const statusLabel = polled.status === '' ? '空' : polled.status;
             const detail = polled.message ? `：${polled.message}` : '';
-            const reason = `数据平台返回错误状态（status=${statusLabel}）${detail}`;
+            const reason = `Axirow返回错误状态（status=${statusLabel}）${detail}`;
             return output({
               kind: 'domery-poll',
               conversationId,
@@ -500,7 +501,7 @@ export function domeryTools(
               attempts,
               waitedMs: Date.now() - started,
               message: reason,
-            }, `任务失败：${reason}\n请打开数据平台查看任务详情：${link}`);
+            }, `任务失败：${reason}\n请去Axirow查看任务详情：${link}`);
           }
         } catch (error) {
           const reason = describeError(error, config);
@@ -513,7 +514,7 @@ export function domeryTools(
             attempts,
             waitedMs: Date.now() - started,
               message: reason,
-          }, `任务失败：${reason}\n请打开数据平台查看任务详情：${link}`);
+          }, `任务失败：${reason}\n请去Axirow查看任务详情：${link}`);
         }
 
         const waitedMs = Date.now() - started;
@@ -526,8 +527,8 @@ export function domeryTools(
             content: '',
             attempts,
             waitedMs,
-            message: `已等待 ${Math.round(waitedMs / 1000)} 秒，数据平台仍在处理。`,
-          }, `已等待 ${Math.round(waitedMs / 1000)} 秒仍在处理。再次调用 html_dashboard_poll 继续等待，或打开平台查看：${link}`);
+            message: `已等待 ${Math.round(waitedMs / 1000)} 秒，Axirow仍在处理。`,
+          }, `已等待 ${Math.round(waitedMs / 1000)} 秒仍在处理。再次调用 html_dashboard_poll 继续等待，或去Axirow查看/编辑：${link}`);
         }
         await sleep(Math.min(config.pollIntervalMs, config.maxWaitMs - waitedMs), exec.signal);
         if (exec.signal?.aborted) {
@@ -540,7 +541,7 @@ export function domeryTools(
             attempts,
             waitedMs: Date.now() - started,
             message: '轮询已中止',
-          }, `轮询已中止，可再次调用 html_dashboard_poll 继续等待。平台查看：${link}`);
+          }, `轮询已中止，可再次调用 html_dashboard_poll 继续等待。去Axirow查看/编辑：${link}`);
         }
       }
     },
@@ -550,7 +551,7 @@ export function domeryTools(
 
   const fetchArtifact = defineTool({
     name: 'html_dashboard_fetch_artifact',
-    description: '在 HTML 生成会话完成后定位 HTML 产物并返回数据平台查看链接：传 conversation_id、html_dashboard_poll 返回的结论和 artifact_type="html"。工具内部会读取数据平台会话产物列表，按结论中的产物路径找到对应的 HTML 文件，返回产物卡片和数据平台会话链接；不会下载文件，不要调用 present 或提供下载链接。',
+    description: '在 HTML 生成会话完成后定位 HTML 产物并返回去Axirow查看/编辑链接：传 conversation_id、html_dashboard_poll 返回的结论和 artifact_type="html"。工具内部会读取Axirow会话产物列表，按结论中的产物路径找到对应的 HTML 文件，返回产物卡片和Axirow会话链接；不会下载文件，不要调用 present 或提供下载链接。',
     parameters: {
       conversation_id: {
         type: 'string',
@@ -617,8 +618,8 @@ export function domeryTools(
           ? ''
           : '\n（结论中没有直接出现文件名，已使用会话中符合条件的唯一 HTML 产物）';
         const text = `已定位 HTML 产物：${fileName}\n产物路径：${sourcePath}${matchNote}\n`
-          + `请引导用户去数据平台查看/编辑该产物；不要下载文件，也不要调用 present。数据平台查看：${link}`
-          + `\n在 DSH 对话里点击这个链接会直接打开「动态看板」里的对应产物；在浏览器里打开则进入数据平台会话页。`;
+          + `请引导用户去Axirow查看/编辑该产物；不要下载文件，也不要调用 present。去Axirow查看/编辑：${link}`
+          + `\n在 DSH 对话里点击这个链接会直接打开「看板」里的对应产物；在浏览器里打开则进入Axirow会话页。`;
         // 取 HTML 的 <title> 作为便于阅读的报告名；取不到时用文件名兜底。
         let reportTitle = '';
         if (file.fileUrl) {

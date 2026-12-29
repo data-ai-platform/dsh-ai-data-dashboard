@@ -1,7 +1,7 @@
 /// <reference types="node" />
 
 /**
- * 数据平台插件的共享契约层：Node 端、浏览器端、测试三方共用的纯函数。
+ * Axirow插件的共享契约层：Node 端、浏览器端、测试三方共用的纯函数。
  * 本插件只负责把数据报告结论生成 HTML。
  * 这里不 import 任何 Node 内置模块，保证浏览器沙箱可直接打包。
  */
@@ -172,7 +172,7 @@ export type MessagePollState =
   | { state: 'pending'; status: string; content: string; messageId: string }
   | { state: 'error'; status: string; message: string; messageId: string };
 
-/** 平台消息 status：0=完成，1=处理中，其他值（含缺失）一律视为平台错误。 */
+/** Axirow消息 status：0=完成，1=处理中，其他值（含缺失）一律视为Axirow错误。 */
 function normalizedMessageStatus(message: Record<string, unknown>): string {
   const value = message.status;
   if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
@@ -232,7 +232,7 @@ function selectedMessage(
  * 判断轮询目标消息的状态：
  * - status=0：生成完成，返回结论内容；
  * - status=1：仍在处理；
- * - 其他 status 或缺失：平台报错，保留平台返回的错误信息供上层立即结束轮询。
+ * - 其他 status 或缺失：Axirow报错，保留Axirow返回的错误信息供上层立即结束轮询。
  */
 export function pollMessageState(
   result: unknown,

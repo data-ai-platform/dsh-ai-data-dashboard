@@ -1,6 +1,5 @@
 /** 报告风格：客户端选择器、Host 路由、生成工具与测试共用的一份定义。 */
 export const REPORT_STYLES = [
-  { id: 'styleTechBlue', label: 'Tech Blue', labelZh: '科技蓝风' },
   { id: 'styleAcademicReport', label: 'Academic Report', labelZh: '学术报告风' },
   { id: 'styleBlackGoldBusiness', label: 'Black Gold Business', labelZh: '黑金商务风' },
   { id: 'styleDataDashboard', label: 'Data Dashboard', labelZh: '数据看板风' },
@@ -12,9 +11,8 @@ export const REPORT_STYLES = [
 export type ReportStyleId = (typeof REPORT_STYLES)[number]['id'];
 export type ReportStyleLocale = 'zh' | 'en';
 
-/** 数据平台动态 HTML 看板（tool_info.html_style_name）使用的风格名称。 */
+/** Axirow动态 HTML 看板（tool_info.html_style_name）使用的风格名称。 */
 const PLATFORM_STYLE_NAMES: Record<ReportStyleId, string> = {
-  styleTechBlue: '腾讯蓝平台风',
   styleAcademicReport: '学术汇报风',
   styleBlackGoldBusiness: '黑金商务风',
   styleDataDashboard: '数据看板风',
@@ -22,8 +20,6 @@ const PLATFORM_STYLE_NAMES: Record<ReportStyleId, string> = {
   styleIvoryBusiness: '象牙商务风',
   styleCyberpunk: '赛博朋克风',
 };
-
-export const DEFAULT_PLATFORM_STYLE_NAME = '腾讯蓝平台风';
 
 /** 不属于上面这些取值时返回空串（表示「默认风格 / 不指定」）。 */
 export function normalizeReportStyle(value: unknown): ReportStyleId | '' {
@@ -40,5 +36,5 @@ export function reportStyleLabel(style: string, locale: ReportStyleLocale = 'en'
 
 export function reportStylePlatformName(style: string): string {
   const normalized = normalizeReportStyle(style);
-  return normalized ? PLATFORM_STYLE_NAMES[normalized] : DEFAULT_PLATFORM_STYLE_NAME;
+  return normalized ? PLATFORM_STYLE_NAMES[normalized] : '';
 }

@@ -527,7 +527,7 @@ function latestMeta(
   return undefined;
 }
 
-/** 收集本轮所有指定类型的数据平台结果 meta（按出现顺序，已按文件名去重）。 */
+/** 收集本轮所有指定类型的Axirow结果 meta（按出现顺序，已按文件名去重）。 */
 function allMetasOfKind(
   snapshot: ChatSnapshotLike,
   turnNumber: number,
@@ -585,7 +585,7 @@ function artifactsOfTurn(
   return items;
 }
 
-/** 回答结束后汇总本轮生成的产物：预览 + 去数据平台，不受工作步骤折叠影响。 */
+/** 回答结束后汇总本轮生成的产物：预览 + 去Axirow，不受工作步骤折叠影响。 */
 function ArtifactsTurnTail({ turn, useChat, openPreview, t }: ArtifactsTailProps) {
   const items = useChat((snapshot) => artifactsOfTurn(snapshot, turn.turn));
   if (items.length === 0) return null;
@@ -864,7 +864,7 @@ const DOMERY_ACCOUNT_STYLES = `
 @media(hover:hover){.domery-account-primary:hover:not(:disabled){opacity:.9}}
 `;
 
-/** 插件首页上的数据平台账号状态与登录按钮。 */
+/** 插件首页上的Axirow账号状态与登录按钮。 */
 function DomeryAccountSettings({
   t,
   getLocaleId,
@@ -1748,9 +1748,10 @@ export function apply(ctx: ClientContext): void {
     }
   };
 
-  // 推荐问题：记录待选知识库，开启一个新会话并把问题预填到聊天框。
+  // 推荐问题：记录待选知识库，开启一个新会话，并用技能前缀把问题预填到聊天框；
+  // 用户发送时 DSH 会注入 ai-data-dashboard 技能，确保走本插件的看板工具。
   const openConversationWithRecommendedQuestion = (repoId: string, question: string): void => {
-    const prompt = question.trim();
+    const prompt = `/ai-data-dashboard 请直接使用当前已选知识库为下面的问题生成动态 HTML 看板，不要再推荐知识库或让用户确认：\n${question.trim()}`;
     requestKnowledgeEntry(repoId);
     try {
       const workspace = (ctx as unknown as {
@@ -1940,7 +1941,7 @@ export function apply(ctx: ClientContext): void {
     ),
   );
 
-  // 插件页的“数据平台账号”面板是本插件唯一的登录状态入口：Host 的 oauth.status()
+  // 插件页的“Axirow账号”面板是本插件唯一的登录状态入口：Host 的 oauth.status()
   // 会在启动和面板打开时校验 token，这里不再向 connectorAccounts 注册账号，
   // 避免同一 package 在 plugins.bundle.config 上出现两个同优先级注册。
   const pluginConfigSlots = ctx.slots as unknown as PluginConfigSlots;
