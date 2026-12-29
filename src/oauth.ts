@@ -1,6 +1,7 @@
 /** 数据平台授权（授权码 + PKCE）登录流程。 */
 import { createHash, randomBytes } from 'node:crypto';
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { fetchWithRetry } from './fetch-retry.ts';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { DomeryApiError } from './api.ts';
@@ -395,7 +396,7 @@ export function createDomeryOAuth(
         client_id: config.oauthClientId,
         code_verifier: attempt.verifier,
       });
-      const response = await fetchImpl(config.oauthTokenUrl, {
+      const response = await fetchWithRetry(config.oauthTokenUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
@@ -403,7 +404,7 @@ export function createDomeryOAuth(
         },
         body: form,
         signal: controller.signal,
-      });
+      }, { fetchImpl });
       let bodyText = '';
       try {
         bodyText = await response.text();

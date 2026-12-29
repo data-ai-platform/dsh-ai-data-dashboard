@@ -147,6 +147,8 @@ test('html_dashboard_generate：追加动态 HTML 看板指令，支持在原分
   assert.equal(request.action, 'new');
   assert.equal(request.params.model_id, '20210');
   assert.equal(request.params.thinking_enabled, false);
+  assert.equal(request.params.caller_type, 'dsh');
+  assert.equal(request.params.caller, 'dsh-ai-data-dashboard');
   assert.equal(request.params.conversation_id, 'conv-src');
   assert.equal('repo_info' in request.params, false);
   assert.equal(
@@ -252,6 +254,33 @@ test('html_dashboard_poll：等待 HTML 生成完成并返回 Markdown 结论', 
   assert.equal(meta.attempts, 2);
   assert.equal(meta.content, '# HTML 看板结论\n| GMV | ¥1,000 |');
   await assert.rejects(() => tools.html_dashboard_poll.execute({ conversation_id: '  ' }, exec()), /conversation_id 是必填参数/);
+});
+
+test('html_dashboard_poll：平台消息 status 不是 0/1 时立即按平台错误返回', async () => {
+  await writeFile(tokenFile, 'test-token');
+  let pollCount = 0;
+  fakeFetch = async (_url, init) => {
+    const body = JSON.parse(init.body);
+    assert.equal(body.action, 'list');
+    pollCount += 1;
+    return new Response(JSON.stringify({
+      code: 0,
+      data: [{ message_id: 'msg-err', message_type: 'system', status: 2, content: '模型配额不足' }],
+    }), { headers: { 'content-type': 'application/json' } });
+  };
+  const pollArgs = { conversation_id: 'conv-err', message_id: 'msg-err' };
+  const polled = await tools.html_dashboard_poll.execute(pollArgs, exec());
+  const meta = metaOf(tools.html_dashboard_poll, pollArgs, polled);
+  assert.equal(meta.kind, 'domery-poll');
+  assert.equal(meta.status, 'error');
+  assert.equal(meta.attempts, 1);
+  assert.equal(pollCount, 1, '平台报错后应停止轮询，不能等到超时');
+  assert.match(meta.message, /^数据平台返回错误状态/);
+  assert.match(meta.message, /status=2/);
+  assert.match(meta.message, /模型配额不足/);
+  assert.match(polled.text, /^任务失败：/);
+  assert.match(polled.text, /模型配额不足/);
+  assert.match(polled.text, /请打开数据平台查看任务详情：https:\/\/domery\.ai\/ai-chat\?conversation=conv-err/);
 });
 
 test('html_dashboard_fetch_artifact：只按结论定位 HTML 产物，返回数据平台查看链接且不下载', async () => {

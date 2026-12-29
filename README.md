@@ -24,6 +24,8 @@
   - **DSH 预览的数据查询**：每次读取 HTML 产物后，插件自动把旧的数据平台查询 `fetch('/external/knowledge-workshop/query/execute_dashboard_sql', ...)` 替换为同源路由 `/api/ai-dashboard/dashboard-sql`，并将请求包成 `{ action: 'execute_dashboard_sql', params: {...} }`。Host 侧使用插件 token 调用开放接口的 `execute_dashboard_sql` action；沙箱 iframe 通过注入的 `postMessage` 桥完成查询，无需数据平台浏览器的登录 Cookie。
 - **聊天框上方的「动态看板」配置入口**：知识库与报告样式合并为聊天框上方的单个「动态看板」按钮，单独占一行、与输入框左边缘对齐，位于输入框卡片正上方；点开后参考会话框模型选择的浮层菜单，在菜单内分别进入「知识库」（多选，按会话保存）和「报告样式」进行配置。会话滚离底部查看历史输出时入口自动隐藏，回到底部后恢复，避免遮挡会话内容；入口所在区域还会在会话滚动区底部预留空白，避免固定在底部的输入区向上覆盖最后一条消息。新会话的 hero 布局同样会渲染 `conversation.input.dock`。`html_dashboard_generate` 会自动把选中的全部语义库作为 `repo_info: [{ type: 'table_repo', values: [repoId, ...] }]` 传给数据平台；也可通过工具参数 `repo_ids` / `repo_id` 显式指定。Agent 在用户未选知识库时会先调用 `semantic_repo_list` 拉取列表、推荐相关语义库并等待确认。未登录或登录失效时显示「请前往插件页面登录」，点击可直接打开插件详情页完成登录。
 - **语义库「去对话」快捷入口**：语义库列表、语义库详情和知识项页中选中的语义库都提供「去对话」按钮；点击后跳回会话页，并自动把该语义库选中为动态看板的知识库。
+- **语义库推荐问题**：每个语义库卡片提供「推荐问题」展开区，调用 `repo_recommend_queries`（`repoIds`、`agentIds`、`pageNo`、`pageSize`），从响应 `data.list` 展示问题名称与描述，支持刷新和分页。点击某个问题会创建新会话，自动选中该语义库作为知识库，并把问题预填到聊天框。
+- **接口重试与错误提示**：客户端到 Host、Host 到数据平台（包括 OAuth token 换取、产物文件读取）的请求遇到网络异常或 408/425/429/5xx 等临时性错误时，最多自动重试 3 次（指数退避）；401 与业务错误不重试。重试耗尽后的错误提示会标明重试信息；推荐问题区和各列表页提供刷新按钮。
 - **会话内产物链接**：只识别 `https://domery.ai/ai-chat?conversation=<id>` 这一种链接（必须是 `https`、域名 `domery.ai`、路径 `/ai-chat`，并带 `conversation` 参数）。在 DSH 会话内左键点击时，客户端捕获点击、按 `conversationId` 在「动态看板」里选择该会话最新的 HTML 产物并打开预览；不再拦截 `dsh://`、面板参数或其他域名/路径的 http(s) 链接。`html_dashboard_fetch_artifact` 返回的数据平台会话链接就是这个格式，工具结果会提示助手把它放进回复；在外部浏览器点击则是普通数据平台会话页。
 - **界面入口可配置**：插件详情页的「界面入口」可分别关闭左侧边栏的「数据语义库」「动态看板」入口，以及聊天框上方的「动态看板」入口；关闭后对应插槽会注销，不再占位。设置立即生效并保存在当前浏览器。
 - **未登录态统一的「去登录」入口**：数据语义库 / 数据连接 / 知识项页面的加载错误与弹窗错误、对话中的工具结果卡片，以及侧边栏产物预览的未登录状态，都提供「去登录」按钮；点击后会直接启动 OAuth 并在新窗口/标签页打开登录地址，不离开当前侧边栏，也不跳转插件详情页。登录完成后侧边栏会通过登录成功事件自动重新拉取数据。主页面账号栏和插件账号设置只在未登录、授权过期或等待授权时显示登录按钮；已登录后只显示「已登录」状态，不再显示「重新登录」按钮。
@@ -68,6 +70,7 @@
 ## OpenAPI 接入说明
 
 - 单 endpoint 的 `POST { action, params }` 格式，鉴权使用 `Authorization: Bearer <token>`。
+- `action=new` 固定附带调用方信息：`caller_type: "dsh"`、`caller: "dsh-ai-data-dashboard"`（插件包名）。
 - 默认 `apiUrl` 为 `https://domery.ai/external/abi_shakespeare/openapi/open/skills`（与基础插件及网关路径一致）。如直连文档中的 Dola 环境，可通过插件配置覆盖 `apiUrl`，例如 `https://dola.woa.com/abi_shakespeare/openapi/open/skills`。
 - `connectionId` 在归一化层保存为字符串，调用平台 action 前会转回文档要求的整数。
 - 平台 `semantic_repo_list` 在部分环境对 `repoType=all` 误返回空列表；插件检测到后会改为查询 `user`（我的）与 `install`（数据广场）两个分组并合并去重，因此「全部」也能看到这两类语义库。

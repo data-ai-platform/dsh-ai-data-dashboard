@@ -436,3 +436,34 @@ test('错误映射、跨站拒绝与路由方法限制', async () => {
   response = await handle(request('/connection-engines', { method: 'POST' }));
   assert.equal(response.status, 405);
 });
+
+test('推荐问题接口：repo_recommend_queries 参数透传与校验', async () => {
+  await withToken();
+  requestLog = [];
+  responseData = {
+    pageNum: 1,
+    pageSize: 20,
+    total: 1,
+    list: [{ id: 10001, repoId: 'repo-1', name: '这个知识库包含哪些核心指标？' }],
+  };
+
+  let response = await handle(request('/recommended-queries?repoId=repo-1&pageNo=1&pageSize=20'));
+  assert.equal(response.status, 200);
+  assert.deepEqual(requestLog[0], {
+    action: 'repo_recommend_queries',
+    params: { repoIds: ['repo-1'], agentIds: [], pageNo: 1, pageSize: 20 },
+  });
+  assert.equal((await json(response)).data.total, 1);
+
+  response = await handle(request('/recommended-queries?repoIds=repo-1,repo-2&agentIds=agent-1,agent-2&pageNo=2&pageSize=10'));
+  assert.equal(response.status, 200);
+  assert.deepEqual(requestLog[1], {
+    action: 'repo_recommend_queries',
+    params: { repoIds: ['repo-1', 'repo-2'], agentIds: ['agent-1', 'agent-2'], pageNo: 2, pageSize: 10 },
+  });
+
+  response = await handle(request('/recommended-queries'));
+  assert.equal(response.status, 400);
+  response = await handle(request('/recommended-queries?repoId=repo-1', { method: 'POST' }));
+  assert.equal(response.status, 405);
+});

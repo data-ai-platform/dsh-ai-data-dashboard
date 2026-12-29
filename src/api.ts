@@ -1,5 +1,6 @@
 /** 数据平台 OpenAPI 客户端：单 endpoint POST + action/params，fetch 可注入便于测试。 */
 import { classifyMessage, sslFromReason, type ApiErrorKind } from './fragment.ts';
+import { FETCH_MAX_RETRIES, fetchWithRetry, isRetryableHttpStatus } from './fetch-retry.ts';
 
 export interface DomeryClientConfig {
   apiUrl: string;
@@ -50,10 +51,15 @@ export interface FileUploadParams {
   description?: string;
 }
 
-/** action=new 固定使用的模型参数。 */
+/** 数据平台 action=new 的调用方标识：本插件包名。 */
+export const DASHBOARD_CALLER = 'dsh-ai-data-dashboard';
+
+/** action=new 固定使用的模型参数与调用方信息。 */
 export const NEW_CONVERSATION_FIXED_PARAMS = {
   model_id: '20210',
   thinking_enabled: false,
+  caller_type: 'dsh',
+  caller: DASHBOARD_CALLER,
 } as const;
 
 export interface DomeryApi {
@@ -68,6 +74,13 @@ export interface DomeryApi {
   semanticRepoCreate(params: Record<string, unknown>): Promise<DomeryResult>;
   semanticRepoUpdate(params: Record<string, unknown>): Promise<DomeryResult>;
   semanticRepoDelete(repoId: string): Promise<DomeryResult>;
+  /** 语义库推荐问题（action=repo_recommend_queries）。 */
+  repoRecommendQueries(params: {
+    repoIds: string[];
+    agentIds?: string[];
+    pageNo?: number;
+    pageSize?: number;
+  }): Promise<DomeryResult>;
   /** 数据连接 CRUD、可用引擎与连通性测试（OpenAPI action：data_connection_*）。 */
   dataConnectionEngines(): Promise<DomeryResult>;
   dataConnectionList(keyword?: string): Promise<DomeryResult>;
@@ -148,10 +161,10 @@ export function makeDomeryApi(
     else outerSignal?.addEventListener('abort', onOuterAbort, { once: true });
 
     try {
-      const response = await fetchImpl(url, {
+      const response = await fetchWithRetry(url, {
         ...init,
         signal: controller.signal,
-      });
+      }, { fetchImpl });
 
       let body = '';
       try {
@@ -163,7 +176,8 @@ export function makeDomeryApi(
       }
 
       if (!response.ok) {
-        const detail = `HTTP ${response.status}${body ? `; body=${body.slice(0, 500)}` : ''}`;
+        const detail = `HTTP ${response.status}${body ? `; body=${body.slice(0, 500)}` : ''}`
+          + (isRetryableHttpStatus(response.status) ? `（已自动重试 ${FETCH_MAX_RETRIES} 次）` : '');
         const kind: ApiErrorKind = response.status === 401 || response.status === 403
           ? 'auth'
           : classifyMessage(body) === 'auth' ? 'auth' : 'business';
@@ -331,6 +345,7 @@ export function makeDomeryApi(
     semanticRepoCreate: (params) => request('semantic_repo_create', params),
     semanticRepoUpdate: (params) => request('semantic_repo_update', params),
     semanticRepoDelete: (repoId) => request('semantic_repo_delete', { repoId }),
+    repoRecommendQueries: (params) => request('repo_recommend_queries', params),
     dataConnectionEngines: () => request('data_connection_engines', {}),
     dataConnectionList: (keyword = '') => request('data_connection_list', keyword ? { keyword } : {}),
     dataConnectionDetail: (connectionId) => request('data_connection_detail', {

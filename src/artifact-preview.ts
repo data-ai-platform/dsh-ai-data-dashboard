@@ -9,6 +9,7 @@ import {
   type DomeryWorkspaceFile,
 } from './fragment.ts';
 import { rewriteDashboardSqlHtml } from './dashboard-sql.ts';
+import { fetchWithRetry } from './fetch-retry.ts';
 
 /** 只预览 HTML 产物：从数据平台取回 HTML 原文，由同源 iframe 加载。 */
 const PREVIEW_CACHE_TTL_MS = 10 * 60 * 1000;
@@ -93,7 +94,7 @@ async function loadHtmlBytes(
     throw new Error(`「${fileName}」不是 HTML 产物，无法预览。`);
   }
   if (!file.fileUrl) throw new Error(`产物「${fileName}」没有可用的预览链接。`);
-  const response = await fetch(file.fileUrl, { signal });
+  const response = await fetchWithRetry(file.fileUrl, { signal });
   if (!response.ok) throw new Error(`读取产物失败：HTTP ${response.status}`);
   const declared = Number(response.headers.get('content-length') ?? '0');
   if (declared > MAX_ARTIFACT_BYTES) throw new Error('产物过大，请在数据平台中查看。');

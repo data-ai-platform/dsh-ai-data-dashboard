@@ -55,7 +55,7 @@ ${PLATFORM_URL_PREFIX}<conversation_id>
 \`\`\`
 
 ### 3. 等待生成
-调用 \`html_dashboard_poll\`，传入 \`conversation_id\` 和 \`html_dashboard_generate\` 返回的 \`message_id\`。工具会按配置的间隔轮询，直到对应的 system 消息 \`status == 0\`。动态 HTML 看板生成可能需要几分钟；返回 \`pending\` 或 \`timeout\` 时再次调用 \`html_dashboard_poll\` 继续等待。
+调用 \`html_dashboard_poll\`，传入 \`conversation_id\` 和 \`html_dashboard_generate\` 返回的 \`message_id\`。工具会按配置的间隔轮询，直到对应的 system 消息 \`status == 0\`；\`status == 1\` 表示仍在生成，继续等待；\`status\` 不是 0 或 1（或缺失）视为平台报错，工具会立即返回 \`error\` 并带上平台错误信息，此时不要继续等待，也不要把任务当作成功；直接告诉用户任务失败（附平台返回的错误信息），并把工具返回的数据平台链接作为 Markdown 链接给出，让用户点击跳到数据平台查看任务详情。动态 HTML 看板生成可能需要几分钟；返回 \`pending\` 或 \`timeout\` 时再次调用 \`html_dashboard_poll\` 继续等待。
 
 ### 4. 定位 HTML 产物
 调用 \`html_dashboard_fetch_artifact\`，传入：

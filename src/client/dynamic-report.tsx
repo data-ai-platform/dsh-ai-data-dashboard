@@ -18,6 +18,7 @@ import {
   observeStickyMenuGroups,
 } from '@deepseek-ai/dsh-client-ui-primitives/client';
 import { isKnowledgeAuthFailure, knowledgeErrorCode } from '../knowledge-auth.ts';
+import { fetchWithRetry } from '../fetch-retry.ts';
 import {
   clearKnowledgeEntryRequest,
   getKnowledgeEntryRequest,
@@ -99,7 +100,7 @@ function readStoredRepoIds(storageKey: string): string[] {
 
 async function reportStyleToHost(style: string): Promise<void> {
   try {
-    await fetch('/api/ai-dashboard/style', {
+    await fetchWithRetry('/api/ai-dashboard/style', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ style }),
@@ -177,10 +178,10 @@ export function DynamicReportControl({
     async function load() {
       try {
         const [reposResponse, bindingResponse] = await Promise.all([
-          fetch('/api/ai-dashboard/skills/repos?repoType=all&pageNo=1&pageSize=500', {
+          fetchWithRetry('/api/ai-dashboard/skills/repos?repoType=all&pageNo=1&pageSize=500', {
             signal: controller.signal,
           }),
-          fetch(`/api/ai-dashboard/knowledge-base?sessionId=${encodeURIComponent(sid)}`, {
+          fetchWithRetry(`/api/ai-dashboard/knowledge-base?sessionId=${encodeURIComponent(sid)}`, {
             signal: controller.signal,
           }),
         ]);
@@ -233,7 +234,7 @@ export function DynamicReportControl({
           }
           const valid = stored.filter((id) => list.some((repo) => repo.repoId === id));
           if (valid.length > 0) {
-            void fetch('/api/ai-dashboard/knowledge-base', {
+            void fetchWithRetry('/api/ai-dashboard/knowledge-base', {
               method: 'POST',
               headers: { 'content-type': 'application/json' },
               body: JSON.stringify({ sessionId: sid, repoIds: valid }),
@@ -328,7 +329,7 @@ export function DynamicReportControl({
       } catch {
         // 本地存储失败不影响 Host 上报。
       }
-      const response = await fetch('/api/ai-dashboard/knowledge-base', {
+      const response = await fetchWithRetry('/api/ai-dashboard/knowledge-base', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ sessionId: sid, repoIds: next }),

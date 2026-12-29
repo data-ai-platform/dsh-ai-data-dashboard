@@ -236,6 +236,7 @@ test('OAuth 回调在 WebServer 路由认证前被拦截；注册 HTML 与数据
   for (const path of [
     '/api/ai-dashboard/skills/repos',
     '/api/ai-dashboard/skills/repo',
+    '/api/ai-dashboard/skills/recommended-queries',
     '/api/ai-dashboard/skills/connection-engines',
     '/api/ai-dashboard/skills/connections',
     '/api/ai-dashboard/skills/connection',

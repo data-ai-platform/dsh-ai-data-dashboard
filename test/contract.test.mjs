@@ -8,6 +8,7 @@ import {
   messageIdFrom,
   normalizeWorkspaceFiles,
   platformUrl,
+  pollMessageState,
   selectArtifactFile,
   sslFromReason,
 } from '../src/fragment.ts';
@@ -64,6 +65,58 @@ test('lastCompletedMessage: status=0 才取最后一条 content', () => {
     lastCompletedMessage({ data: [{ status: 1 }, { status: 0, content: '# 结论\n| 指标 | 值 |', message_id: 'm-1' }] }),
     { content: '# 结论\n| 指标 | 值 |', messageId: 'm-1' },
   );
+});
+
+test('pollMessageState: 0 完成、1 处理中、其他或缺失 status 视为平台报错', () => {
+  assert.deepEqual(
+    pollMessageState({ data: [{ status: 0, content: '完成结论', message_id: 'm-0' }] }),
+    { state: 'complete', content: '完成结论', messageId: 'm-0' },
+  );
+  assert.deepEqual(
+    pollMessageState({ data: [{ status: '0', content: '字符串零', message_id: 'm-0s' }] }),
+    { state: 'complete', content: '字符串零', messageId: 'm-0s' },
+  );
+  assert.deepEqual(
+    pollMessageState({ data: [{ status: 1, content: '生成中' }] }),
+    { state: 'pending', status: '1', content: '生成中', messageId: '' },
+  );
+  assert.deepEqual(
+    pollMessageState({ data: [{ status: '1', content: '生成中' }] }),
+    { state: 'pending', status: '1', content: '生成中', messageId: '' },
+  );
+  assert.deepEqual(
+    pollMessageState({ data: [{ status: 2, content: '模型配额不足', message_id: 'm-2' }] }),
+    { state: 'error', status: '2', message: '模型配额不足', messageId: 'm-2' },
+  );
+  assert.deepEqual(
+    pollMessageState({ data: [{ status: -1, error_msg: '模型服务异常' }] }),
+    { state: 'error', status: '-1', message: '模型服务异常', messageId: '' },
+  );
+  assert.deepEqual(
+    pollMessageState({ data: [{ status: 'failed', message: '任务失败' }] }),
+    { state: 'error', status: 'failed', message: '任务失败', messageId: '' },
+  );
+  assert.deepEqual(
+    pollMessageState({ data: [{ status: 2, error_msg: '优先错误信息', content: '附带内容' }] }),
+    { state: 'error', status: '2', message: '优先错误信息', messageId: '' },
+  );
+
+  // 缺失 status（含没有 status 字段）也属于非 0/1，按平台报错处理。
+  assert.deepEqual(
+    pollMessageState({ data: [{ message_id: 's-missing', message_type: 'system', content: '没有 status' }] }),
+    { state: 'error', status: '', message: '没有 status', messageId: 's-missing' },
+  );
+  // 指定 message_id 时只检查该消息（按 ID 精确匹配）；找不到仍视为未完成。
+  assert.deepEqual(
+    pollMessageState({
+      data: [
+        { message_id: 'u-1', message_type: 'user', status: 2 },
+        { message_id: 's-ok', message_type: 'system', status: 0 },
+      ],
+    }, 'u-1'),
+    { state: 'error', status: '2', message: '', messageId: 'u-1' },
+  );
+  assert.equal(pollMessageState({ data: [] }, 'missing-id'), undefined);
 });
 
 test('lastCompletedMessage: 忽略 user 消息，支持 message_id 与追问系统消息', () => {
@@ -240,6 +293,8 @@ test('makeDomeryApi: action/params 请求格式与 Bearer 头', async () => {
       tool_info: { tool_name: 'html-dashboard', html_style_name: '腾讯蓝平台风', tool_code: 3 },
       model_id: '20210',
       thinking_enabled: false,
+      caller_type: 'dsh',
+      caller: 'dsh-ai-data-dashboard',
     },
   });
   assert.equal(calls[0].headers.Authorization, 'Bearer T-123');
@@ -278,6 +333,24 @@ test('makeDomeryApi: action/params 请求格式与 Bearer 头', async () => {
   for (const removed of ['repoList']) {
     assert.equal(removed in api, false, `${removed} 不应出现在公开 API 中`);
   }
+});
+
+test('makeDomeryApi: 临时性 5xx 自动重试三次后成功', async () => {
+  let calls = 0;
+  const api = makeDomeryApi(
+    { apiUrl: 'https://example.test/api', token: 'T', timeoutMs: 1000 },
+    async () => {
+      calls += 1;
+      if (calls < 3) return new Response('busy', { status: 503 });
+      return new Response(JSON.stringify({ code: 0, data: { files: [] } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    },
+  );
+  const result = await api.workspaceFiles('conv-retry');
+  assert.equal(calls, 3);
+  assert.equal(result.code, 0);
 });
 
 test('semanticRepoList: repoType=all 平台返回空列表时按分组回退并去重', async () => {

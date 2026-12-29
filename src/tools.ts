@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { DomeryApiError, makeDomeryApi } from './api.ts';
 import { artifactsFileFor, extractHtmlTitle, fallbackArtifactTitle, recordArtifact } from './artifacts-store.ts';
+import { fetchWithRetry } from './fetch-retry.ts';
 import { normalizeReportStyle, reportStyleLabel, reportStylePlatformName } from './styles.ts';
 import type { DomeryConfig } from './config.ts';
 import {
@@ -14,10 +15,10 @@ import {
 import {
   conversationIdFrom,
   domeryMetaFrom,
-  lastCompletedMessage,
   messageIdFrom,
   normalizeWorkspaceFiles,
   platformUrl,
+  pollMessageState,
   selectArtifactFile,
   type DomeryMeta,
 } from './fragment.ts';
@@ -441,7 +442,7 @@ export function domeryTools(
 
   const html_dashboard_poll = defineTool({
     name: 'html_dashboard_poll',
-    description: '轮询数据平台 HTML 生成会话结果，直到对应的 system 消息 status 为 0 后返回生成结论。传入 html_dashboard_generate 返回的 conversation_id；如果工具返回了 message_id，建议一并传入，避免取到旧消息。单次调用默认最长等待 30 分钟（maxWaitMs=1800000），仍在处理时返回 pending 或 timeout，可再次调用继续等待。',
+    description: '轮询数据平台 HTML 生成会话结果，直到对应的 system 消息 status 为 0 后返回生成结论。status 1 表示处理中继续等待；status 不是 0 或 1（或缺失）视为平台报错，立即返回 error。传入 html_dashboard_generate 返回的 conversation_id；如果工具返回了 message_id，建议一并传入，避免取到旧消息。单次调用默认最长等待 30 分钟（maxWaitMs=1800000），仍在处理时返回 pending 或 timeout，可再次调用继续等待。',
     parameters: {
       conversation_id: {
         type: 'string',
@@ -473,21 +474,36 @@ export function domeryTools(
         attempts += 1;
         try {
           const result = await api.listMessages(conversationId);
-          const done = lastCompletedMessage(result, expectedMessageId);
-          if (done) {
+          const polled = pollMessageState(result, expectedMessageId);
+          if (polled?.state === 'complete') {
             return output({
               kind: 'domery-poll',
               conversationId,
               platformUrl: link,
               status: 'complete',
-              content: done.content,
+              content: polled.content,
               attempts,
               waitedMs: Date.now() - started,
               message: 'HTML 生成完成',
-            }, `${done.content}\n\n平台查看：${link}`);
+            }, `${polled.content}\n\n平台查看：${link}`);
+          }
+          if (polled?.state === 'error') {
+            const statusLabel = polled.status === '' ? '空' : polled.status;
+            const detail = polled.message ? `：${polled.message}` : '';
+            const reason = `数据平台返回错误状态（status=${statusLabel}）${detail}`;
+            return output({
+              kind: 'domery-poll',
+              conversationId,
+              platformUrl: link,
+              status: 'error',
+              content: '',
+              attempts,
+              waitedMs: Date.now() - started,
+              message: reason,
+            }, `任务失败：${reason}\n请打开数据平台查看任务详情：${link}`);
           }
         } catch (error) {
-          const message = describeError(error, config);
+          const reason = describeError(error, config);
           return output({
             kind: 'domery-poll',
             conversationId,
@@ -496,8 +512,8 @@ export function domeryTools(
             content: '',
             attempts,
             waitedMs: Date.now() - started,
-            message,
-          }, message);
+              message: reason,
+          }, `任务失败：${reason}\n请打开数据平台查看任务详情：${link}`);
         }
 
         const waitedMs = Date.now() - started;
@@ -607,7 +623,7 @@ export function domeryTools(
         let reportTitle = '';
         if (file.fileUrl) {
           try {
-            const htmlResponse = await fetch(file.fileUrl, { signal: exec.signal });
+            const htmlResponse = await fetchWithRetry(file.fileUrl, { signal: exec.signal });
             if (htmlResponse.ok) reportTitle = extractHtmlTitle(await htmlResponse.text());
           } catch {
             // 标题提取失败不影响工具结果

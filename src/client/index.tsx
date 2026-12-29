@@ -19,6 +19,7 @@ import {
   updateDashboardUiSettings,
   type DashboardUiSettings,
 } from '../ui-settings.ts';
+import { FETCH_MAX_RETRIES, fetchWithRetry, isRetryableHttpStatus } from '../fetch-retry.ts';
 import { requestKnowledgeEntry } from '../knowledge-entry.ts';
 import { setLoginEntryOpener } from '../login-entry.ts';
 import { parseDashboardDeepLinkTarget } from '../deep-link.ts';
@@ -39,7 +40,7 @@ import zhLocale from '../../locale/zh.json';
 import enLocale from '../../locale/en.json';
 
 export const name = 'ai-dashboard';
-export const inject = ['slots', 'sidebarRight', 'sidebarRightTabs', 'locale'];
+export const inject = ['slots', 'sidebarRight', 'sidebarRightTabs', 'locale', 'uiWorkspace'];
 
 const LOCALE_NAMESPACE = 'ai-dashboard';
 
@@ -170,12 +171,12 @@ function Shell({ title, children }: { title: string; children: ReactNode }) {
 
 function PlatformLink({ url, t }: { url: string; t: Translate }) {
   if (!url) return null;
-  return <a style={link} href={url} target="_blank" rel="noreferrer">{t('viewOnPlatform')}</a>;
+  return <a data-ai-dashboard-external="" style={link} href={url} target="_blank" rel="noreferrer">{t('viewOnPlatform')}</a>;
 }
 
 function PlatformButton({ url, label }: { url: string; label: string }) {
   if (!url) return null;
-  return <a style={outlineButton} href={url} target="_blank" rel="noreferrer">{label}</a>;
+  return <a data-ai-dashboard-external="" style={outlineButton} href={url} target="_blank" rel="noreferrer">{label}</a>;
 }
 
 function inline(text: string): ReactNode[] {
@@ -605,7 +606,7 @@ function ArtifactsTurnTail({ turn, useChat, openPreview, t }: ArtifactsTailProps
           fileName: meta.fileName,
         })}>{t('artifactPreview')}</button>
         {meta.platformUrl &&
-          <a style={link} href={meta.platformUrl} target="_blank" rel="noreferrer">{t('artifactOpenInPlatform')}</a>}
+          <a data-ai-dashboard-external="" style={link} href={meta.platformUrl} target="_blank" rel="noreferrer">{t('artifactOpenInPlatform')}</a>}
       </div>
     </div>)}
   </Shell>;
@@ -663,7 +664,7 @@ function ArtifactPreviewFrame({
       let status = 502;
       let body = '';
       try {
-        const response = await fetch('/api/ai-dashboard/dashboard-sql', {
+        const response = await fetchWithRetry('/api/ai-dashboard/dashboard-sql', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: data.body,
@@ -728,7 +729,7 @@ function ArtifactTabBody({ useTabInfo, t }: SidebarTabProps) {
       <span style={{ fontWeight: 600, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {target.fileName}
       </span>
-      <a style={outlineButton} href={platformUrl} target="_blank" rel="noreferrer">{t('artifactOpenInPlatform')}</a>
+      <a data-ai-dashboard-external="" style={outlineButton} href={platformUrl} target="_blank" rel="noreferrer">{t('artifactOpenInPlatform')}</a>
     </div>
     <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
       <ArtifactPreviewFrame
@@ -779,7 +780,7 @@ async function domeryLoginApi(
   signal?: AbortSignal,
   locale?: string,
 ): Promise<DomeryLoginState> {
-  const response = await fetch('/api/ai-dashboard/oauth/login', {
+  const response = await fetchWithRetry('/api/ai-dashboard/oauth/login', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(locale ? { action, locale } : { action }),
@@ -1235,10 +1236,13 @@ function isStoredArtifact(value: unknown): value is StoredArtifact {
 }
 
 async function fetchStoredArtifacts(signal?: AbortSignal): Promise<StoredArtifact[]> {
-  const response = await fetch('/api/ai-dashboard/artifacts', { signal });
+  const response = await fetchWithRetry('/api/ai-dashboard/artifacts', { signal });
   const payload = await response.json().catch(() => null) as { artifacts?: unknown; message?: unknown } | null;
   if (!response.ok) {
-    throw new Error(typeof payload?.message === 'string' ? payload.message : `HTTP ${response.status}`);
+    const message = typeof payload?.message === 'string' ? payload.message : `HTTP ${response.status}`;
+    throw new Error(isRetryableHttpStatus(response.status)
+      ? `${message}（已自动重试 ${FETCH_MAX_RETRIES} 次）`
+      : message);
   }
   if (!Array.isArray(payload?.artifacts)) return [];
   return payload.artifacts.filter(isStoredArtifact).map((item) => ({
@@ -1254,10 +1258,13 @@ async function fetchStoredArtifacts(signal?: AbortSignal): Promise<StoredArtifac
 async function removeStoredArtifact(item: StoredArtifact): Promise<void> {
   const query = `conversationId=${encodeURIComponent(item.conversationId)}`
     + `&fileName=${encodeURIComponent(item.fileName)}`;
-  const response = await fetch(`/api/ai-dashboard/artifacts?${query}`, { method: 'DELETE' });
+  const response = await fetchWithRetry(`/api/ai-dashboard/artifacts?${query}`, { method: 'DELETE' });
   if (!response.ok) {
     const payload = await response.json().catch(() => null) as { message?: unknown } | null;
-    throw new Error(typeof payload?.message === 'string' ? payload.message : `HTTP ${response.status}`);
+    const message = typeof payload?.message === 'string' ? payload.message : `HTTP ${response.status}`;
+    throw new Error(isRetryableHttpStatus(response.status)
+      ? `${message}（已自动重试 ${FETCH_MAX_RETRIES} 次）`
+      : message);
   }
 }
 
@@ -1440,7 +1447,7 @@ function ArtifactsPage({ t, active = true }: { t: Translate; active?: boolean })
             {current.sourcePath && <span style={{ ...mono, ...muted, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {current.sourcePath}
             </span>}
-            {current.platformUrl && <a style={{ ...outlineButton, marginInlineStart: 'auto' }} href={current.platformUrl} target="_blank" rel="noreferrer">
+            {current.platformUrl && <a data-ai-dashboard-external="" style={{ ...outlineButton, marginInlineStart: 'auto' }} href={current.platformUrl} target="_blank" rel="noreferrer">
               {t('artifactOpenInPlatform')}
             </a>}
           </div>
@@ -1476,7 +1483,7 @@ function ArtifactsPage({ t, active = true }: { t: Translate; active?: boolean })
               {item.createdAt && <div style={{ ...muted, marginTop: 4 }}>{formatArtifactTime(item.createdAt)}</div>}
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
                 <button type="button" style={button} onClick={() => setActiveTab(artifactTabKey(item))}>{t('artifactPreview')}</button>
-                {item.platformUrl && <a style={outlineButton} href={item.platformUrl} target="_blank" rel="noreferrer">
+                {item.platformUrl && <a data-ai-dashboard-external="" style={outlineButton} href={item.platformUrl} target="_blank" rel="noreferrer">
                   {t('artifactOpenInPlatform')}
                 </a>}
                 <button type="button" style={{ ...button, marginInlineStart: 'auto' }} onClick={() => void remove(item)}>
@@ -1545,9 +1552,11 @@ function SemanticAssetsPage({
   usePanelInfo,
   getLocaleId,
   onGoConversation,
+  onAskRecommended,
 }: MainPanelProps & {
   getLocaleId?: () => string | undefined;
   onGoConversation?: (repoId: string) => void;
+  onAskRecommended?: (repoId: string, question: string) => void;
 }) {
   const active = usePanelInfo ? usePanelInfo((info) => info.activePanelId === SEMANTIC_PANEL_ID) : true;
   const [section, setSection] = useState<DashboardSection>('repos');
@@ -1588,6 +1597,7 @@ function SemanticAssetsPage({
           active={active}
           onSectionChange={(next) => setSection(next)}
           onGoConversation={onGoConversation}
+          onAskRecommended={onAskRecommended}
         />
       </div>
     </div>
@@ -1687,7 +1697,7 @@ export function apply(ctx: ClientContext): void {
       const snapshot = locale.getSnapshot?.() ?? locale.getLocale();
       const active = snapshot?.active;
       if (!active) return;
-      void fetch('/api/ai-dashboard/locale', {
+      void fetchWithRetry('/api/ai-dashboard/locale', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ locale: active }),
@@ -1738,6 +1748,38 @@ export function apply(ctx: ClientContext): void {
     }
   };
 
+  // 推荐问题：记录待选知识库，开启一个新会话并把问题预填到聊天框。
+  const openConversationWithRecommendedQuestion = (repoId: string, question: string): void => {
+    const prompt = question.trim();
+    requestKnowledgeEntry(repoId);
+    try {
+      const workspace = (ctx as unknown as {
+        get?: (name: string, strict?: boolean) => unknown;
+      }).get?.('uiWorkspace') as {
+        startSession?: (
+          workspaceId?: string,
+          options?: { prompt?: string; whenDraftExists?: 'replace' | 'append' | 'keep' },
+        ) => void;
+      } | undefined;
+      if (typeof workspace?.startSession === 'function') {
+        workspace.startSession(undefined, { prompt, whenDraftExists: 'replace' });
+        return;
+      }
+    } catch {
+      // 宿主不支持新会话导航时，退回当前会话的待选知识库流程。
+    }
+    try {
+      const layout = (ctx as unknown as {
+        get?: (name: string, strict?: boolean) => unknown;
+      }).get?.('layout') as {
+        selectPanel?: (panelId: string | null) => void;
+      } | undefined;
+      if (typeof layout?.selectPanel === 'function') layout.selectPanel(null);
+    } catch {
+      // 忽略导航失败，待选知识库会在下一次打开会话时生效。
+    }
+  };
+
   // 会话内只拦下 https://domery.ai/ai-chat?conversation=<id>，按会话打开动态看板里的对应产物。
   ctx.effect(() => {
     const onClick = (event: MouseEvent): void => {
@@ -1745,6 +1787,7 @@ export function apply(ctx: ClientContext): void {
         || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const target = event.target instanceof Element ? event.target.closest('a[href]') : null;
       if (!(target instanceof HTMLAnchorElement)) return;
+      if (target.closest('[data-ai-dashboard-external]')) return;
       const deepLink = parseDashboardDeepLinkTarget(target.href);
       if (deepLink === undefined) return;
       event.preventDefault();
@@ -1842,6 +1885,7 @@ export function apply(ctx: ClientContext): void {
     (props: MainPanelProps) => <SemanticAssetsPage
       {...props}
       onGoConversation={openConversationWithKnowledgeBase}
+      onAskRecommended={openConversationWithRecommendedQuestion}
       getLocaleId={() => {
         try {
           return locale.getLocale().active;

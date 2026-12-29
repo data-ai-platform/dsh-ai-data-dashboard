@@ -242,6 +242,23 @@ export function createSkillsApiHandler(config: DomeryConfig) {
         return fail(405, 'METHOD_NOT_ALLOWED', '不支持的请求方法');
       }
 
+      if (route === 'recommended-queries' || route === 'repo-recommend-queries') {
+        if (method !== 'GET') return fail(405, 'METHOD_NOT_ALLOWED', '不支持的请求方法');
+        const collect = (names: readonly string[]): string[] => {
+          const values = names.flatMap((name) => query.getAll(name))
+            .flatMap((value) => value.split(','))
+            .map((value) => value.trim())
+            .filter(Boolean);
+          return [...new Set(values)];
+        };
+        const repoIds = collect(['repoId', 'repoIds']);
+        if (repoIds.length === 0) return fail(400, 'INVALID_INPUT', 'repoId 不能为空');
+        const agentIds = collect(['agentId', 'agentIds']);
+        const pageNo = positiveInt(query.get('pageNo'), 1, 10000);
+        const pageSize = positiveInt(query.get('pageSize'), 20, 100);
+        return dataResponse(await api.repoRecommendQueries({ repoIds, agentIds, pageNo, pageSize }));
+      }
+
       if (route === 'connection-engines') {
         if (method !== 'GET') return fail(405, 'METHOD_NOT_ALLOWED', '不支持的请求方法');
         return dataResponse(await api.dataConnectionEngines());

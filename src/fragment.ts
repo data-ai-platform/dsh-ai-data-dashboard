@@ -167,30 +167,37 @@ function messageIdOf(root: Record<string, unknown>): string {
   return firstString(root, ['message_id', 'messageId', 'id']);
 }
 
-/** 只把 system/assistant 消息当作回答；优先等待最后一条用户消息之后的那条回答。 */
-export function lastCompletedMessage(
+export type MessagePollState =
+  | { state: 'complete'; content: string; messageId: string }
+  | { state: 'pending'; status: string; content: string; messageId: string }
+  | { state: 'error'; status: string; message: string; messageId: string };
+
+/** 平台消息 status：0=完成，1=处理中，其他值（含缺失）一律视为平台错误。 */
+function normalizedMessageStatus(message: Record<string, unknown>): string {
+  const value = message.status;
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  if (typeof value === 'string') return value.trim();
+  return '';
+}
+
+function messageTextOf(message: Record<string, unknown>): string {
+  return firstString(message, ['content', 'text', 'answer', 'summary']);
+}
+
+function selectedMessage(
   result: unknown,
   expectedMessageId?: string,
-): { content: string; messageId: string } | undefined {
+): Record<string, unknown> | undefined {
   const data = asRecord(asRecord(result).data);
   const messages = asArray(data.messages ?? asRecord(result).data).map(asRecord);
-  const completed = (message: Record<string, unknown>) => {
-    if (asString(message.status) !== '0' && message.status !== 0) return undefined;
-    return {
-      content: firstString(message, ['content', 'text', 'answer', 'summary']),
-      messageId: messageIdOf(message),
-    };
-  };
 
   if (expectedMessageId) {
-    const target = messages.find((message) => messageIdOf(message) === expectedMessageId);
-    return target ? completed(target) : undefined;
+    return messages.find((message) => messageIdOf(message) === expectedMessageId);
   }
 
   const typed = messages.some((message) => messageTypeOf(message) !== '');
   if (!typed) {
-    const last = messages.at(-1);
-    return last ? completed(last) : undefined;
+    return messages.at(-1);
   }
 
   let lastUser = -1;
@@ -218,7 +225,41 @@ export function lastCompletedMessage(
       }
     }
   }
-  return targetIndex < 0 ? undefined : completed(messages[targetIndex]);
+  return targetIndex < 0 ? undefined : messages[targetIndex];
+}
+
+/**
+ * 判断轮询目标消息的状态：
+ * - status=0：生成完成，返回结论内容；
+ * - status=1：仍在处理；
+ * - 其他 status 或缺失：平台报错，保留平台返回的错误信息供上层立即结束轮询。
+ */
+export function pollMessageState(
+  result: unknown,
+  expectedMessageId?: string,
+): MessagePollState | undefined {
+  const message = selectedMessage(result, expectedMessageId);
+  if (!message) return undefined;
+  const messageId = messageIdOf(message);
+  const status = normalizedMessageStatus(message);
+  if (status === '0') {
+    return { state: 'complete', content: messageTextOf(message), messageId };
+  }
+  if (status === '1') {
+    return { state: 'pending', status, content: messageTextOf(message), messageId };
+  }
+  const detail = firstString(message, ['error_msg', 'errorMsg', 'error', 'message', 'message_en', 'detail'])
+    || messageTextOf(message);
+  return { state: 'error', status, message: detail, messageId };
+}
+
+/** 只把 status=0 的 system/assistant 消息当作完成回答；优先等待最后一条用户消息之后的那条回答。 */
+export function lastCompletedMessage(
+  result: unknown,
+  expectedMessageId?: string,
+): { content: string; messageId: string } | undefined {
+  const polled = pollMessageState(result, expectedMessageId);
+  return polled?.state === 'complete' ? { content: polled.content, messageId: polled.messageId } : undefined;
 }
 
 export function basenameOfPath(path: string): string {

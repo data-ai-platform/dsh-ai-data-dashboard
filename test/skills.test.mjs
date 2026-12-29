@@ -12,6 +12,7 @@ import {
   normalizeKnowledgeItemsByRepo,
   normalizeRepo,
   normalizeRepoList,
+  normalizeRecommendedQuestionList,
   normalizeTableList,
   normalizeVerifyResult,
   positiveInt,
@@ -57,6 +58,39 @@ test('normalizeRepo：详情支持 repo 包装与时间字段', () => {
   assert.equal(repo.name, '经营分析');
   assert.equal(repo.owner, 'alice');
   assert.equal(repo.updatedAt, '2026-12-23 10:00:00');
+});
+
+test('normalizeRecommendedQuestionList：兼容 data.list 与字段别名', () => {
+  const result = normalizeRecommendedQuestionList({
+    code: 0,
+    data: {
+      pageNum: 1,
+      pageSize: 20,
+      total: 2,
+      list: [
+        {
+          id: 10001,
+          repoId: 'repo-1',
+          name: '这个知识库包含哪些核心指标？',
+          description: '推荐问题描述',
+          userId: 'u-1',
+          userName: '张三',
+          createdAt: '2026-12-29T10:00:00',
+          updatedAt: '2026-12-29T10:00:00',
+        },
+        { question_id: 'q-2', repo_id: 'repo-1', question: '别名问题', desc: '别名描述' },
+        { repoId: 'repo-1', description: '缺少问题文本的脏数据' },
+      ],
+    },
+  });
+  assert.equal(result.pageNo, 1);
+  assert.equal(result.pageSize, 20);
+  assert.equal(result.total, 2);
+  assert.deepEqual(result.items.map((item) => [item.id, item.name, item.description]), [
+    ['10001', '这个知识库包含哪些核心指标？', '推荐问题描述'],
+    ['q-2', '别名问题', '别名描述'],
+  ]);
+  assert.equal(result.items[0].userName, '张三');
 });
 
 test('normalizeRepo：repoType 归一化为小写，并按分组/市场来源区分已安装库', () => {

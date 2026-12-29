@@ -120,6 +120,8 @@ test('国际化字典：zh / en 键一致且登录状态、卡片文案齐全', 
   }
   assert.match(zh.titlePoll, /\{status\}/);
   assert.match(en.titlePoll, /\{status\}/);
+  assert.equal(zh.pollFailed, '任务失败');
+  assert.equal(en.pollFailed, 'Task failed');
   for (const removed of [
     'titleRepos', 'titleAskNew', 'titleAskFollowup', 'titleFiles', 'titleUpload', 'titleDatasource',
     'groupUser', 'groupShared', 'groupMarket', 'toolListRepos', 'toolAsk', 'toolMakePpt',
@@ -277,6 +279,8 @@ test('插件详情页界面入口设置：可关闭左侧边栏与聊天输入�
 test('会话内产物链接：插件客户端只捕获 domery.ai 会话链接并打开动态看板产物', () => {
   const source = readFileSync(join(root, 'src/client/index.tsx'), 'utf8');
   assert.match(source, /parseDashboardDeepLinkTarget\(target\.href\)/);
+  assert.match(source, /target\.closest\('\[data-ai-dashboard-external\]'\)\) return/);
+  assert.ok((source.match(/data-ai-dashboard-external=""/g) ?? []).length >= 6);
   assert.match(source, /requestArtifactEntry\(deepLink\.artifact\)/);
   assert.match(source, /layout\.selectPanel\(DYNAMIC_PANEL_ID\)/);
   assert.match(source, /document\.addEventListener\('click', onClick, true\)/);
@@ -284,6 +288,28 @@ test('会话内产物链接：插件客户端只捕获 domery.ai 会话链接并
   assert.match(source, /clearArtifactEntryRequest\(pendingArtifact\.token\)/);
   assert.match(source, /subscribeArtifactEntryRequests/);
   assert.match(source, /pendingArtifact\.fileName === undefined \|\| item\.fileName === pendingArtifact\.fileName/);
+});
+
+test('语义库推荐问题：展示、刷新并点击开启新会话预填问题', () => {
+  const source = readFileSync(join(root, 'src/client/index.tsx'), 'utf8');
+  const panel = readFileSync(join(root, 'src/client/skills-panel.tsx'), 'utf8');
+  const zh = readJson('locale/zh.json').messages;
+  const en = readJson('locale/en.json').messages;
+  for (const key of [
+    'recommendedQuestionsButton', 'recommendedQuestionsCollapse', 'recommendedQuestionsTitle',
+    'recommendedQuestionsHint', 'recommendedQuestionsLoading', 'recommendedQuestionsEmpty',
+  ]) {
+    assert.ok(zh[key], key);
+    assert.ok(en[key], key);
+  }
+  assert.match(panel, /skillsQuery<unknown>\('recommended-queries'/);
+  assert.match(panel, /normalizeRecommendedQuestionList/);
+  assert.match(panel, /loadRecommendedQuestions\(repo\.repoId, recommendedState\.pageNo\)/);
+  assert.match(panel, /onAskRecommended\(repo\.repoId, question\.name\)/);
+  assert.match(source, /openConversationWithRecommendedQuestion = \(repoId: string, question: string\)/);
+  assert.match(source, /startSession\(undefined, \{ prompt, whenDraftExists: 'replace' \}\)/);
+  assert.match(source, /onAskRecommended=\{openConversationWithRecommendedQuestion\}/);
+  assert.match(source, /export const inject = \[[^\]]*'uiWorkspace'/);
 });
 
 test('已登录后账号栏和账号设置不再显示重新登录按钮', () => {

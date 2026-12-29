@@ -361,6 +361,8 @@ export function apply(ctx: Context, config: DomeryConfig): void {
       const skillsRoutes: { path: string; methods: string[]; name: string }[] = [
         { path: `${SKILLS_API_PREFIX}/repos`, methods: ['GET', 'POST'], name: 'repos' },
         { path: `${SKILLS_API_PREFIX}/repo`, methods: ['GET', 'PATCH', 'DELETE'], name: 'repo' },
+        { path: `${SKILLS_API_PREFIX}/recommended-queries`, methods: ['GET'], name: 'recommended-queries' },
+        { path: `${SKILLS_API_PREFIX}/repo-recommend-queries`, methods: ['GET'], name: 'repo-recommend-queries' },
         { path: `${SKILLS_API_PREFIX}/connection-engines`, methods: ['GET'], name: 'engines' },
         { path: `${SKILLS_API_PREFIX}/connections`, methods: ['GET', 'POST'], name: 'connections' },
         { path: `${SKILLS_API_PREFIX}/connection`, methods: ['GET', 'PATCH', 'DELETE'], name: 'connection' },

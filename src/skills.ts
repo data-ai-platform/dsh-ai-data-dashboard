@@ -40,6 +40,17 @@ export interface KnowledgeItemField {
   description: string;
 }
 
+export interface RecommendedQuestion {
+  id: string;
+  repoId: string;
+  name: string;
+  description: string;
+  userId: string;
+  userName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface DataConnection {
   connectionId: string;
   name: string;
@@ -346,6 +357,30 @@ export function normalizeRepoList(raw: unknown): ListResult<SemanticRepo> {
     items: result.items
       .map(normalizeRepo)
       .filter((repo) => repo.repoId !== ''),
+  };
+}
+
+export function normalizeRecommendedQuestion(raw: unknown): RecommendedQuestion {
+  const node = asRecord(raw);
+  return {
+    id: firstString(node, ['id', 'queryId', 'query_id', 'questionId', 'question_id']),
+    repoId: firstString(node, ['repoId', 'repo_id']),
+    name: firstString(node, ['name', 'question', 'query', 'content', 'title']),
+    description: firstString(node, ['description', 'desc', 'remark']),
+    userId: firstString(node, ['userId', 'user_id']),
+    userName: firstString(node, ['userName', 'user_name', 'username']),
+    createdAt: firstString(node, ['createdAt', 'created_at', 'createTime', 'ctime']),
+    updatedAt: firstString(node, ['updatedAt', 'updated_at', 'updateTime', 'mtime']),
+  };
+}
+
+export function normalizeRecommendedQuestionList(raw: unknown): ListResult<RecommendedQuestion> {
+  const result = extractList(raw, ['questions', 'recommendedQueries', 'recommended_questions', 'queries']);
+  return {
+    ...result,
+    items: result.items
+      .map(normalizeRecommendedQuestion)
+      .filter((item) => item.name !== ''),
   };
 }
 

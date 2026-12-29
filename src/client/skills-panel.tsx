@@ -18,6 +18,7 @@ import {
   normalizeKnowledgeItemsByRepo,
   normalizeRepo,
   normalizeRepoList,
+  normalizeRecommendedQuestionList,
   normalizeTableList,
   normalizeVerifyResult,
   REPO_TYPES,
@@ -28,11 +29,13 @@ import {
   type EngineField,
   type KnowledgeItem,
   type RepoType,
+  type RecommendedQuestion,
   type SemanticRepo,
   type TableNode,
   type VerifyResult,
 } from '../skills.ts';
 import { classifyMessage } from '../fragment.ts';
+import { FETCH_MAX_RETRIES, fetchWithRetry, isRetryableHttpStatus } from '../fetch-retry.ts';
 import { invalidateSemanticRepoCache } from '../repo-cache.ts';
 
 export type Translate = (key: string, params?: Record<string, unknown>) => string;
@@ -411,7 +414,7 @@ async function skillsRequest<T>(
   }
   const queryText = params.toString();
   const method = options.method ?? 'GET';
-  const response = await fetch(`/api/ai-dashboard/skills/${path}${queryText ? `?${queryText}` : ''}`, {
+  const response = await fetchWithRetry(`/api/ai-dashboard/skills/${path}${queryText ? `?${queryText}` : ''}`, {
     method,
     headers: options.body !== undefined ? { 'content-type': 'application/json' } : undefined,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
@@ -426,8 +429,11 @@ async function skillsRequest<T>(
   if (!response.ok) {
     const root = asRecord(payload);
     const error = asRecord(root.error);
+    const message = asString(error.message) || asString(root.message) || `HTTP ${response.status}`;
     throw new ApiRequestError(
-      asString(error.message) || asString(root.message) || `HTTP ${response.status}`,
+      isRetryableHttpStatus(response.status)
+        ? `${message}（已自动重试 ${FETCH_MAX_RETRIES} 次）`
+        : message,
       response.status,
       asString(error.code),
     );
@@ -449,7 +455,7 @@ async function skillsUploadRequest<T>(
   for (const [key, value] of Object.entries(fields)) {
     if (value) form.append(key, value);
   }
-  const response = await fetch(`/api/ai-dashboard/skills/${path}`, { method: 'POST', body: form });
+  const response = await fetchWithRetry(`/api/ai-dashboard/skills/${path}`, { method: 'POST', body: form });
   let payload: unknown;
   try {
     payload = await response.json();
@@ -459,8 +465,11 @@ async function skillsUploadRequest<T>(
   if (!response.ok) {
     const root = asRecord(payload);
     const error = asRecord(root.error);
+    const message = asString(error.message) || asString(root.message) || `HTTP ${response.status}`;
     throw new ApiRequestError(
-      asString(error.message) || asString(root.message) || `HTTP ${response.status}`,
+      isRetryableHttpStatus(response.status)
+        ? `${message}（已自动重试 ${FETCH_MAX_RETRIES} 次）`
+        : message,
       response.status,
       asString(error.code),
     );
@@ -477,7 +486,7 @@ type LoginState = {
 };
 
 async function platformLoginApi(action: 'start' | 'check', locale?: string): Promise<LoginState> {
-  const response = await fetch('/api/ai-dashboard/oauth/login', {
+  const response = await fetchWithRetry('/api/ai-dashboard/oauth/login', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(locale ? { action, locale } : { action }),
@@ -485,7 +494,10 @@ async function platformLoginApi(action: 'start' | 'check', locale?: string): Pro
   const payload = await response.json().catch(() => null) as Record<string, unknown> | null;
   if (!response.ok) {
     const error = asString(payload?.error);
-    throw new Error(error || `HTTP ${response.status}`);
+    const message = error || `HTTP ${response.status}`;
+    throw new Error(isRetryableHttpStatus(response.status)
+      ? `${message}（已自动重试 ${FETCH_MAX_RETRIES} 次）`
+      : message);
   }
   const status = asString(payload?.status);
   return {
@@ -2186,6 +2198,7 @@ export function SkillsPanel({
   active,
   onSectionChange,
   onGoConversation,
+  onAskRecommended,
 }: {
   t: Translate;
   getLocaleId?: () => string | undefined;
@@ -2193,6 +2206,7 @@ export function SkillsPanel({
   active: boolean;
   onSectionChange?: (section: 'repos' | 'connections' | 'knowledge') => void;
   onGoConversation?: (repoId: string) => void;
+  onAskRecommended?: (repoId: string, question: string) => void;
 }) {
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string }>();
   const [repos, setRepos] = useState<{
@@ -2235,12 +2249,29 @@ export function SkillsPanel({
     kind: 'repo' | 'connection'; loading: boolean; error: string; repo?: SemanticRepo; conn?: DataConnection;
   }>();
   const detailSeq = useRef(0);
+  const [recommendedRepoId, setRecommendedRepoId] = useState('');
+  const [recommendedState, setRecommendedState] = useState<{
+    items: RecommendedQuestion[];
+    loading: boolean;
+    error: string;
+    pageNo: number;
+    pageSize: number;
+    total?: number;
+    hasMore?: boolean;
+  }>({ items: [], loading: false, error: '', pageNo: 1, pageSize: 20 });
+  const recommendedSeq = useRef(0);
 
   useEffect(() => {
     const onSignedIn = () => setAuthRevision((value) => value + 1);
     window.addEventListener(PLATFORM_SIGNED_IN_EVENT, onSignedIn);
     return () => window.removeEventListener(PLATFORM_SIGNED_IN_EVENT, onSignedIn);
   }, []);
+
+  useEffect(() => {
+    if (authRevision > 0 && recommendedRepoId) {
+      void loadRecommendedQuestions(recommendedRepoId, 1);
+    }
+  }, [authRevision]);
 
   useEffect(() => {
     if (!active || section !== 'repos') return undefined;
@@ -2355,6 +2386,54 @@ export function SkillsPanel({
     setReposReload((value) => value + 1);
   };
   const reloadConnections = () => setConnectionsReload((value) => value + 1);
+
+  async function loadRecommendedQuestions(repoId: string, pageNo = 1): Promise<void> {
+    const seq = ++recommendedSeq.current;
+    setRecommendedState((current) => ({
+      ...current,
+      ...(pageNo === 1 ? { items: [] } : {}),
+      loading: true,
+      error: '',
+      pageNo,
+    }));
+    try {
+      const raw = await skillsQuery<unknown>('recommended-queries', {
+        repoId,
+        pageNo,
+        pageSize: 20,
+      });
+      if (seq !== recommendedSeq.current) return;
+      const list = normalizeRecommendedQuestionList(raw);
+      setRecommendedState({
+        items: list.items,
+        loading: false,
+        error: '',
+        pageNo: list.pageNo ?? pageNo,
+        pageSize: list.pageSize ?? 20,
+        ...(list.total !== undefined ? { total: list.total } : {}),
+        ...(list.hasMore !== undefined ? { hasMore: list.hasMore } : {}),
+      });
+    } catch (reason) {
+      if (seq !== recommendedSeq.current) return;
+      setRecommendedState((current) => ({
+        ...current,
+        ...(pageNo === 1 ? { items: [] } : {}),
+        loading: false,
+        error: errorMessage(reason),
+        pageNo,
+      }));
+    }
+  }
+
+  function toggleRecommendedQuestions(repoId: string): void {
+    if (recommendedRepoId === repoId) {
+      recommendedSeq.current += 1;
+      setRecommendedRepoId('');
+      return;
+    }
+    setRecommendedRepoId(repoId);
+    void loadRecommendedQuestions(repoId, 1);
+  }
 
   function openEngineDialog(mode: 'create' | 'edit', conn?: DataConnection) {
     setConnDialog({
@@ -2566,6 +2645,18 @@ export function SkillsPanel({
               <button type="button" style={styles.outlineButton} onClick={() => { void openRepoDetail(repo); }}>
                 {t('commonDetail')}
               </button>
+              {onAskRecommended && (
+                <button
+                  type="button"
+                  style={styles.outlineButton}
+                  aria-expanded={recommendedRepoId === repo.repoId}
+                  onClick={() => toggleRecommendedQuestions(repo.repoId)}
+                >
+                  {recommendedRepoId === repo.repoId
+                    ? t('recommendedQuestionsCollapse')
+                    : t('recommendedQuestionsButton')}
+                </button>
+              )}
               {repo.repoType !== 'install' && (
                 <>
                   <button type="button" style={styles.outlineButton} onClick={() => setRepoDialog({ mode: 'edit', repo })}>
@@ -2581,6 +2672,84 @@ export function SkillsPanel({
                 </>
               )}
             </div>
+            {onAskRecommended && recommendedRepoId === repo.repoId && (
+              <div style={{ marginTop: 2, paddingTop: 10, borderTop: `1px solid ${colors.border}` }}>
+                <div style={styles.between}>
+                  <strong style={{ fontSize: 12.5 }}>{t('recommendedQuestionsTitle')}</strong>
+                  <button
+                    type="button"
+                    style={styles.outlineButton}
+                    disabled={recommendedState.loading}
+                    onClick={() => {
+                      void loadRecommendedQuestions(repo.repoId, recommendedState.pageNo);
+                    }}
+                  >
+                    {recommendedState.loading ? t('commonLoading') : t('commonRefresh')}
+                  </button>
+                </div>
+                <div style={{ ...styles.hint, marginTop: 4 }}>{t('recommendedQuestionsHint')}</div>
+                {recommendedState.error && (
+                  <div style={{ marginTop: 8 }}>
+                    <ErrorNotice error={recommendedState.error} t={t} />
+                    <div style={{ marginTop: 8 }}>
+                      <button
+                        type="button"
+                        style={styles.primaryButton}
+                        onClick={() => { void loadRecommendedQuestions(repo.repoId, 1); }}
+                      >
+                        {t('commonRefresh')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {recommendedState.loading && recommendedState.items.length === 0 && (
+                  <div style={{ ...styles.hint, marginTop: 8 }}>{t('recommendedQuestionsLoading')}</div>
+                )}
+                {!recommendedState.loading && !recommendedState.error && recommendedState.items.length === 0 && (
+                  <div style={{ ...styles.hint, marginTop: 8 }}>{t('recommendedQuestionsEmpty')}</div>
+                )}
+                {recommendedState.items.length > 0 && (
+                  <div style={{ display: 'grid', gap: 6, marginTop: 8 }}>
+                    {recommendedState.items.map((question, index) => (
+                      <button
+                        key={`${question.id || index}:${question.name}`}
+                        type="button"
+                        title={question.description || question.name}
+                        onClick={() => onAskRecommended(repo.repoId, question.name)}
+                        style={{
+                          textAlign: 'left',
+                          border: `1px solid ${colors.border}`,
+                          borderRadius: 8,
+                          background: colors.layer2,
+                          color: colors.text,
+                          padding: '8px 10px',
+                          cursor: 'pointer',
+                          fontFamily: 'inherit',
+                        }}
+                      >
+                        <div style={{ fontSize: 12.5, lineHeight: '19px', fontWeight: 500, wordBreak: 'break-word' }}>
+                          {question.name}
+                        </div>
+                        {question.description && (
+                          <div style={{ ...styles.hint, marginTop: 2, wordBreak: 'break-word' }}>
+                            {question.description}
+                          </div>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {recommendedState.items.length > 0 && (
+                  <Pagination
+                    t={t}
+                    pageNo={recommendedState.pageNo}
+                    {...(recommendedState.total !== undefined ? { total: recommendedState.total } : {})}
+                    hasMore={recommendedState.hasMore ?? false}
+                    onPage={(next) => { void loadRecommendedQuestions(repo.repoId, next); }}
+                  />
+                )}
+              </div>
+            )}
           </div>
         ))}
         {(repos.items.length > 0 || (repos.total ?? 0) > 0) && (
