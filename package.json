@@ -1,6 +1,6 @@
 {
   "name": "dsh-ai-data-dashboard",
-  "version": "1.3.13",
+  "version": "1.3.14",
   "description": "管理Axirow语义库、知识项与数据连接，并把分析结论生成动态 HTML 看板，支持在 DSH 内预览。",
   "icon": "assets/axirow.png",
   "repository": {
