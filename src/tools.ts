@@ -1,4 +1,6 @@
-import { defineTool, type JsonValue, type ToolDefinition } from '@deepseek-ai/dsh-tools';
+import type { JsonValue } from '@deepseek-ai/dsh-util-values';
+import { reportActivity } from './activity.ts';
+import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools';
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -45,6 +47,7 @@ export function normalizeToolLocale(value: unknown): ToolLocale {
 }
 
 export interface DomeryToolOptions {
+  jobs?: ReturnType<typeof reportActivity>;
   getLocale?: () => ToolLocale;
   /** 聊天框风格选择器当前选中的报告风格 id；空串表示默认风格。 */
   getStyle?: () => string;
@@ -176,6 +179,7 @@ export function domeryTools(
   oauth?: DomeryOAuth,
   options: DomeryToolOptions = {},
 ): ToolDefinition[] {
+  const jobs = options.jobs ?? reportActivity(config.maxWaitMs);
   const auth = oauth ?? createDomeryOAuth(config);
   const currentLocale = (): ToolLocale => options.getLocale?.() ?? 'zh';
   const currentStyle = (): string => normalizeReportStyle(options.getStyle?.() ?? '');
@@ -340,99 +344,101 @@ export function domeryTools(
       presentationMeta: (_args, value) => value.payload,
     },
     async execute(args, exec): Promise<ToolValue> {
-      const locale = currentLocale();
-      const conclusion = args.conclusion?.trim() ?? '';
-      const question = args.question?.trim() ?? '';
-      if (!conclusion && !question) {
-        throw new Error(`html_dashboard_generate: ${locale === 'en' ? 'conclusion or question is required' : 'conclusion 与 question 至少传一个'}`);
-      }
-      const sourceConversationId = args.conversation_id?.trim() ?? '';
-      const explicitRepoIds = (args.repo_ids ?? [])
-        .map((id) => id.trim())
-        .filter(Boolean);
-      const singleRepoId = args.repo_id?.trim() ?? '';
-      const optionRepoIds = options.getRepoIds?.(exec)
-        ?? (options.getRepoId ? [options.getRepoId(exec)] : []);
-      const repoIds = [...new Set(
-        explicitRepoIds.length > 0
-          ? explicitRepoIds
-          : singleRepoId
-            ? [singleRepoId]
-            : optionRepoIds.map((id) => id.trim()).filter(Boolean),
-      )];
-      const token = await readToken(config);
-      if (!token) return noToken(config);
+      return jobs.run('generate', args, async () => {
+        const locale = currentLocale();
+        const conclusion = args.conclusion?.trim() ?? '';
+        const question = args.question?.trim() ?? '';
+        if (!conclusion && !question) {
+          throw new Error(`html_dashboard_generate: ${locale === 'en' ? 'conclusion or question is required' : 'conclusion 与 question 至少传一个'}`);
+        }
+        const sourceConversationId = args.conversation_id?.trim() ?? '';
+        const explicitRepoIds = (args.repo_ids ?? [])
+          .map((id) => id.trim())
+          .filter(Boolean);
+        const singleRepoId = args.repo_id?.trim() ?? '';
+        const optionRepoIds = options.getRepoIds?.(exec)
+          ?? (options.getRepoId ? [options.getRepoId(exec)] : []);
+        const repoIds = [...new Set(
+          explicitRepoIds.length > 0
+            ? explicitRepoIds
+            : singleRepoId
+              ? [singleRepoId]
+              : optionRepoIds.map((id) => id.trim()).filter(Boolean),
+        )];
+        const token = await readToken(config);
+        if (!token) return noToken(config);
 
-      const useConclusion = conclusion !== '';
-      const baseInstruction = useConclusion ? instruction : questionInstruction;
-      let baseText = useConclusion ? conclusion : question;
-      if (useConclusion) {
-        for (const legacy of legacyInstructions) {
-          if (baseText.includes(legacy)) {
-            baseText = baseText.replace(legacy, baseInstruction[locale]);
+        const useConclusion = conclusion !== '';
+        const baseInstruction = useConclusion ? instruction : questionInstruction;
+        let baseText = useConclusion ? conclusion : question;
+        if (useConclusion) {
+          for (const legacy of legacyInstructions) {
+            if (baseText.includes(legacy)) {
+              baseText = baseText.replace(legacy, baseInstruction[locale]);
+            }
           }
         }
-      }
-      const alreadyInstructed = baseText.includes(instruction.zh)
-        || baseText.includes(instruction.en)
-        || baseText.includes(questionInstruction.zh)
-        || baseText.includes(questionInstruction.en);
-      const style = currentStyle();
-      const parts = [baseText];
-      if (!alreadyInstructed) parts.push(baseInstruction[locale]);
-      if (style) parts.push(styleInstruction(style, locale));
-      const content = parts.join('\n\n');
-      const styleName = reportStylePlatformName(style);
-      const toolInfo = {
-        tool_name: 'html-dashboard',
-        ...(styleName ? { html_style_name: styleName } : {}),
-        tool_code: 3,
-      };
-      const repoInfo = repoIds.length > 0
-        ? [{ type: 'table_repo' as const, values: repoIds }]
-        : undefined;
-      try {
-        const result = await apiFor(token, exec.signal).newConversation({
-          content,
-          ...(sourceConversationId ? { conversation_id: sourceConversationId } : {}),
-          ...(repoInfo ? { repo_info: repoInfo } : {}),
-          tool_info: toolInfo,
-        });
-        const conversationId = conversationIdFrom(result) || sourceConversationId;
-        if (!conversationId) throw new Error('Axirow没有返回 conversation_id');
-        const messageId = messageIdFrom(result);
-        const link = platformUrl(config.platformUrlPrefix, conversationId);
-        const meta: DomeryMeta = {
-          kind: 'domery-artifact-request',
-          artifactType: 'html',
-          conversationId,
-          messageId,
-          platformUrl: link,
-          followup: Boolean(sourceConversationId),
+        const alreadyInstructed = baseText.includes(instruction.zh)
+          || baseText.includes(instruction.en)
+          || baseText.includes(questionInstruction.zh)
+          || baseText.includes(questionInstruction.en);
+        const style = currentStyle();
+        const parts = [baseText];
+        if (!alreadyInstructed) parts.push(baseInstruction[locale]);
+        if (style) parts.push(styleInstruction(style, locale));
+        const content = parts.join('\n\n');
+        const styleName = reportStylePlatformName(style);
+        const toolInfo = {
+          tool_name: 'html-dashboard',
+          ...(styleName ? { html_style_name: styleName } : {}),
+          tool_code: 3,
         };
-        const styleNote = style
-          ? (locale === 'en'
-            ? ` Report style: ${reportStyleLabel(style, 'en')}.`
-            : `报告样式：${reportStyleLabel(style, 'zh')}。`)
-          : '';
-        const repoNote = repoIds.length > 0
-          ? (locale === 'en'
-            ? ` Knowledge bases: ${repoIds.join(', ')}.`
-            : `知识库：${repoIds.join('、')}。`)
-          : '';
-        const text = (locale === 'en'
-          ? `Dynamic HTML dashboard generation started: conversation_id=${conversationId}${messageId ? `, message_id=${messageId}` : ''}. `
-            + `Call html_dashboard_poll with conversation_id${messageId ? ' and message_id' : ''} until it finishes, `
-            + `then call html_dashboard_fetch_artifact with conversation_id, artifact_type="html" and the html_dashboard_poll conclusion to get the artifact card and the link. `
-            + `Do not download the file, do not call present. View / edit on Axirow: ${link}`
-          : `已发起动态 HTML 看板生成，conversation_id=${conversationId}${messageId ? `，message_id=${messageId}` : ''}。`
-            + `请调用 html_dashboard_poll（传入 conversation_id${messageId ? ' 和 message_id' : ''}）等待完成，`
-            + `完成后调用 html_dashboard_fetch_artifact（传入 conversation_id、artifact_type="html" 和 html_dashboard_poll 返回的结论）获取产物卡片和去Axirow查看/编辑链接。`
-            + `不要下载文件，也不要调用 present。去Axirow查看/编辑：${link}`) + styleNote + repoNote;
-        return output(meta, text);
-      } catch (error) {
-        return errorOutput(error, config, 'html_dashboard_generate');
-      }
+        const repoInfo = repoIds.length > 0
+          ? [{ type: 'table_repo' as const, values: repoIds }]
+          : undefined;
+        try {
+          const result = await apiFor(token, exec.signal).newConversation({
+            content,
+            ...(sourceConversationId ? { conversation_id: sourceConversationId } : {}),
+            ...(repoInfo ? { repo_info: repoInfo } : {}),
+            tool_info: toolInfo,
+          });
+          const conversationId = conversationIdFrom(result) || sourceConversationId;
+          if (!conversationId) throw new Error('Axirow没有返回 conversation_id');
+          const messageId = messageIdFrom(result);
+          const link = platformUrl(config.platformUrlPrefix, conversationId);
+          const meta: DomeryMeta = {
+            kind: 'domery-artifact-request',
+            artifactType: 'html',
+            conversationId,
+            messageId,
+            platformUrl: link,
+            followup: Boolean(sourceConversationId),
+          };
+          const styleNote = style
+            ? (locale === 'en'
+              ? ` Report style: ${reportStyleLabel(style, 'en')}.`
+              : `报告样式：${reportStyleLabel(style, 'zh')}。`)
+            : '';
+          const repoNote = repoIds.length > 0
+            ? (locale === 'en'
+              ? ` Knowledge bases: ${repoIds.join(', ')}.`
+              : `知识库：${repoIds.join('、')}。`)
+            : '';
+          const text = (locale === 'en'
+            ? `Dynamic HTML dashboard generation started: conversation_id=${conversationId}${messageId ? `, message_id=${messageId}` : ''}. `
+              + `Call html_dashboard_poll with conversation_id${messageId ? ' and message_id' : ''} until it finishes, `
+              + `then call html_dashboard_fetch_artifact with conversation_id, artifact_type="html" and the html_dashboard_poll conclusion to get the artifact card and the link. `
+              + `Do not download the file, do not call present. View / edit on Axirow: ${link}`
+            : `已发起动态 HTML 看板生成，conversation_id=${conversationId}${messageId ? `，message_id=${messageId}` : ''}。`
+              + `请调用 html_dashboard_poll（传入 conversation_id${messageId ? ' 和 message_id' : ''}）等待完成，`
+              + `完成后调用 html_dashboard_fetch_artifact（传入 conversation_id、artifact_type="html" 和 html_dashboard_poll 返回的结论）获取产物卡片和去Axirow查看/编辑链接。`
+              + `不要下载文件，也不要调用 present。去Axirow查看/编辑：${link}`) + styleNote + repoNote;
+          return output(meta, text);
+        } catch (error) {
+          return errorOutput(error, config, 'html_dashboard_generate');
+        }
+      }, exec.signal);
     },
     presentCall: () => ({ card: 'generic', title: '发起动态 HTML 看板', kind: 'fetch' }),
     presentResult: resultPresenter,
@@ -458,37 +464,51 @@ export function domeryTools(
       presentationMeta: (_args, value) => value.payload,
     },
     async execute(args, exec): Promise<ToolValue> {
-      const conversationId = args.conversation_id.trim();
-      if (!conversationId) throw new Error('html_dashboard_poll: conversation_id 是必填参数');
-      const expectedMessageId = args.message_id?.trim() || undefined;
-      const token = await readToken(config);
-      if (!token) return noToken(config);
+      return jobs.run('poll', args, async () => {
+        const conversationId = args.conversation_id.trim();
+        if (!conversationId) throw new Error('html_dashboard_poll: conversation_id 是必填参数');
+        const expectedMessageId = args.message_id?.trim() || undefined;
+        const token = await readToken(config);
+        if (!token) return noToken(config);
 
-      const link = platformUrl(config.platformUrlPrefix, conversationId);
-      const api = apiFor(token, exec.signal);
-      const started = Date.now();
-      let attempts = 0;
-      while (true) {
-        attempts += 1;
-        try {
-          const result = await api.listMessages(conversationId);
-          const polled = pollMessageState(result, expectedMessageId);
-          if (polled?.state === 'complete') {
-            return output({
-              kind: 'domery-poll',
-              conversationId,
-              platformUrl: link,
-              status: 'complete',
-              content: polled.content,
-              attempts,
-              waitedMs: Date.now() - started,
-              message: 'HTML 生成完成',
-            }, `${polled.content}\n\n去Axirow查看/编辑：${link}`);
-          }
-          if (polled?.state === 'error') {
-            const statusLabel = polled.status === '' ? '空' : polled.status;
-            const detail = polled.message ? `：${polled.message}` : '';
-            const reason = `Axirow返回错误状态（status=${statusLabel}）${detail}`;
+        const link = platformUrl(config.platformUrlPrefix, conversationId);
+        const api = apiFor(token, exec.signal);
+        const started = Date.now();
+        let attempts = 0;
+        while (true) {
+          attempts += 1;
+          try {
+            const result = await api.listMessages(conversationId);
+            const polled = pollMessageState(result, expectedMessageId);
+            if (polled?.state === 'complete') {
+              return output({
+                kind: 'domery-poll',
+                conversationId,
+                platformUrl: link,
+                status: 'complete',
+                content: polled.content,
+                attempts,
+                waitedMs: Date.now() - started,
+                message: 'HTML 生成完成',
+              }, `${polled.content}\n\n去Axirow查看/编辑：${link}`);
+            }
+            if (polled?.state === 'error') {
+              const statusLabel = polled.status === '' ? '空' : polled.status;
+              const detail = polled.message ? `：${polled.message}` : '';
+              const reason = `Axirow返回错误状态（status=${statusLabel}）${detail}`;
+              return output({
+                kind: 'domery-poll',
+                conversationId,
+                platformUrl: link,
+                status: 'error',
+                content: '',
+                attempts,
+                waitedMs: Date.now() - started,
+                message: reason,
+              }, `任务失败：${reason}\n请去Axirow查看任务详情：${link}`);
+            }
+          } catch (error) {
+            const reason = describeError(error, config);
             return output({
               kind: 'domery-poll',
               conversationId,
@@ -497,50 +517,38 @@ export function domeryTools(
               content: '',
               attempts,
               waitedMs: Date.now() - started,
-              message: reason,
+                message: reason,
             }, `任务失败：${reason}\n请去Axirow查看任务详情：${link}`);
           }
-        } catch (error) {
-          const reason = describeError(error, config);
-          return output({
-            kind: 'domery-poll',
-            conversationId,
-            platformUrl: link,
-            status: 'error',
-            content: '',
-            attempts,
-            waitedMs: Date.now() - started,
-              message: reason,
-          }, `任务失败：${reason}\n请去Axirow查看任务详情：${link}`);
-        }
 
-        const waitedMs = Date.now() - started;
-        if (waitedMs >= config.maxWaitMs) {
-          return output({
-            kind: 'domery-poll',
-            conversationId,
-            platformUrl: link,
-            status: 'timeout',
-            content: '',
-            attempts,
-            waitedMs,
-            message: `已等待 ${Math.round(waitedMs / 1000)} 秒，Axirow仍在处理。`,
-          }, `已等待 ${Math.round(waitedMs / 1000)} 秒仍在处理。再次调用 html_dashboard_poll 继续等待，或去Axirow查看/编辑：${link}`);
+          const waitedMs = Date.now() - started;
+          if (waitedMs >= config.maxWaitMs) {
+            return output({
+              kind: 'domery-poll',
+              conversationId,
+              platformUrl: link,
+              status: 'timeout',
+              content: '',
+              attempts,
+              waitedMs,
+              message: `已等待 ${Math.round(waitedMs / 1000)} 秒，Axirow仍在处理。`,
+            }, `已等待 ${Math.round(waitedMs / 1000)} 秒仍在处理。再次调用 html_dashboard_poll 继续等待，或去Axirow查看/编辑：${link}`);
+          }
+          await sleep(Math.min(config.pollIntervalMs, config.maxWaitMs - waitedMs), exec.signal);
+          if (exec.signal?.aborted) {
+            return output({
+              kind: 'domery-poll',
+              conversationId,
+              platformUrl: link,
+              status: 'pending',
+              content: '',
+              attempts,
+              waitedMs: Date.now() - started,
+              message: '轮询已中止',
+            }, `轮询已中止，可再次调用 html_dashboard_poll 继续等待。去Axirow查看/编辑：${link}`);
+          }
         }
-        await sleep(Math.min(config.pollIntervalMs, config.maxWaitMs - waitedMs), exec.signal);
-        if (exec.signal?.aborted) {
-          return output({
-            kind: 'domery-poll',
-            conversationId,
-            platformUrl: link,
-            status: 'pending',
-            content: '',
-            attempts,
-            waitedMs: Date.now() - started,
-            message: '轮询已中止',
-          }, `轮询已中止，可再次调用 html_dashboard_poll 继续等待。去Axirow查看/编辑：${link}`);
-        }
-      }
+      }, exec.signal);
     },
     presentCall: () => ({ card: 'generic', title: '等待 HTML 生成结果', kind: 'fetch' }),
     presentResult: resultPresenter,
@@ -573,77 +581,79 @@ export function domeryTools(
       presentationMeta: (_args, value) => value.payload,
     },
     async execute(args, exec): Promise<ToolValue> {
-      const conversationId = args.conversation_id.trim();
-      if (!conversationId) throw new Error('html_dashboard_fetch_artifact: conversation_id 是必填参数');
-      const conclusion = args.conclusion.trim();
-      if (!conclusion) throw new Error('html_dashboard_fetch_artifact: conclusion 是必填参数');
-      if (args.artifact_type !== 'html') {
-        throw new Error('html_dashboard_fetch_artifact: artifact_type 必须是 html');
-      }
-      const token = await readToken(config);
-      if (!token) return noToken(config);
-
-      try {
-        const result = await apiFor(token, exec.signal).workspaceFiles(conversationId);
-        const files = normalizeWorkspaceFiles(result);
-        const selected = selectArtifactFile(files, conclusion);
-        if (!selected) {
-          return errorOutput(
-            new Error('无法在会话产物中定位 HTML 产物：请确认结论里包含 HTML 产物路径，或产物已经生成'),
-            config,
-            'html_dashboard_fetch_artifact',
-          );
+      return jobs.run('artifact', args, async () => {
+        const conversationId = args.conversation_id.trim();
+        if (!conversationId) throw new Error('html_dashboard_fetch_artifact: conversation_id 是必填参数');
+        const conclusion = args.conclusion.trim();
+        if (!conclusion) throw new Error('html_dashboard_fetch_artifact: conclusion 是必填参数');
+        if (args.artifact_type !== 'html') {
+          throw new Error('html_dashboard_fetch_artifact: artifact_type 必须是 html');
         }
+        const token = await readToken(config);
+        if (!token) return noToken(config);
 
-        const file = selected.file;
-        const fileName = (file.name || file.path || ARTIFACT_LABEL).trim();
-        const sourcePath = file.path || file.name;
-        const link = platformUrl(config.platformUrlPrefix, conversationId);
-        const meta: DomeryMeta = {
-          kind: 'domery-artifact',
-          artifactType: 'html',
-          fileName,
-          sourcePath,
-          conversationId,
-          platformUrl: link,
-          message: selected.matchedInConclusion
-            ? ''
-            : '结论中没有直接出现文件名，已使用会话中符合条件的唯一 HTML 产物。',
-          source: 'ai-dashboard',
-        };
-        const matchNote = selected.matchedInConclusion
-          ? ''
-          : '\n（结论中没有直接出现文件名，已使用会话中符合条件的唯一 HTML 产物）';
-        const text = `已定位 HTML 产物：${fileName}\n产物路径：${sourcePath}${matchNote}\n`
-          + `请引导用户去Axirow查看/编辑该产物；不要下载文件，也不要调用 present。去Axirow查看/编辑：${link}`
-          + `\n在 DSH 对话里点击这个链接会直接打开「看板」里的对应产物；在浏览器里打开则进入Axirow会话页。`;
-        // 取 HTML 的 <title> 作为便于阅读的报告名；取不到时用文件名兜底。
-        let reportTitle = '';
-        if (file.fileUrl) {
-          try {
-            const htmlResponse = await fetchWithRetry(file.fileUrl, { signal: exec.signal });
-            if (htmlResponse.ok) reportTitle = extractHtmlTitle(await htmlResponse.text());
-          } catch {
-            // 标题提取失败不影响工具结果
-          }
-        }
-        if (!reportTitle) reportTitle = fallbackArtifactTitle(fileName);
-        // 记到左侧「HTML 看板」面板的列表里；记录失败不影响工具结果。
         try {
-          await recordArtifact(artifactsFileFor(config.tokenFile), {
-            conversationId,
+          const result = await apiFor(token, exec.signal).workspaceFiles(conversationId);
+          const files = normalizeWorkspaceFiles(result);
+          const selected = selectArtifactFile(files, conclusion);
+          if (!selected) {
+            return errorOutput(
+              new Error('无法在会话产物中定位 HTML 产物：请确认结论里包含 HTML 产物路径，或产物已经生成'),
+              config,
+              'html_dashboard_fetch_artifact',
+            );
+          }
+
+          const file = selected.file;
+          const fileName = (file.name || file.path || ARTIFACT_LABEL).trim();
+          const sourcePath = file.path || file.name;
+          const link = platformUrl(config.platformUrlPrefix, conversationId);
+          const meta: DomeryMeta = {
+            kind: 'domery-artifact',
+            artifactType: 'html',
             fileName,
             sourcePath,
+            conversationId,
             platformUrl: link,
-            title: reportTitle,
-          });
-        } catch {
-          // 忽略写入失败
+            message: selected.matchedInConclusion
+              ? ''
+              : '结论中没有直接出现文件名，已使用会话中符合条件的唯一 HTML 产物。',
+            source: 'ai-dashboard',
+          };
+          const matchNote = selected.matchedInConclusion
+            ? ''
+            : '\n（结论中没有直接出现文件名，已使用会话中符合条件的唯一 HTML 产物）';
+          const text = `已定位 HTML 产物：${fileName}\n产物路径：${sourcePath}${matchNote}\n`
+            + `请引导用户去Axirow查看/编辑该产物；不要下载文件，也不要调用 present。去Axirow查看/编辑：${link}`
+            + `\n在 DSH 对话里点击这个链接会直接打开「看板」里的对应产物；在浏览器里打开则进入Axirow会话页。`;
+          // 取 HTML 的 <title> 作为便于阅读的报告名；取不到时用文件名兜底。
+          let reportTitle = '';
+          if (file.fileUrl) {
+            try {
+              const htmlResponse = await fetchWithRetry(file.fileUrl, { signal: exec.signal });
+              if (htmlResponse.ok) reportTitle = extractHtmlTitle(await htmlResponse.text());
+            } catch {
+              // 标题提取失败不影响工具结果
+            }
+          }
+          if (!reportTitle) reportTitle = fallbackArtifactTitle(fileName);
+          // 记到左侧「HTML 看板」面板的列表里；记录失败不影响工具结果。
+          try {
+            await recordArtifact(artifactsFileFor(config.tokenFile), {
+              conversationId,
+              fileName,
+              sourcePath,
+              platformUrl: link,
+              title: reportTitle,
+            });
+          } catch {
+            // 忽略写入失败
+          }
+          return output(meta, text);
+        } catch (error) {
+          return errorOutput(error, config, 'html_dashboard_fetch_artifact');
         }
-        return output(meta, text);
-      } catch (error) {
-        return errorOutput(error, config, 'html_dashboard_fetch_artifact');
-      }
+      }, exec.signal);
     },
     presentCall: () => ({ card: 'generic', title: '获取 HTML 产物', kind: 'fetch' }),
     presentResult: resultPresenter,

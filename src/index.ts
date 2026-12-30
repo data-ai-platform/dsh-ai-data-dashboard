@@ -1,3 +1,5 @@
+import { guardUpdates, maintenance } from '@data-ai-platform/dsh-plugin-sdk/host';
+import { reportActivity } from './activity.ts';
 import type { Context } from '@deepseek-ai/cordis';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Config, type DomeryConfig } from './config.ts';
@@ -86,7 +88,10 @@ function sessionIdFromExec(exec: unknown): string {
   return '';
 }
 
-export function apply(ctx: Context, config: DomeryConfig): void {
+export function apply(ctx: Context & { systemPrompt: { section(entry: { name: string; order: number; text: string }): () => void } }, config: DomeryConfig): void {
+  const jobs = reportActivity(config.maxWaitMs);
+  const updates = maintenance('dsh-ai-data-dashboard');
+  ctx.effect(() => guardUpdates(jobs.busy), name + '.updates');
   const getService = (
     typeof (ctx as unknown as { get?: GetService }).get === 'function'
       ? (ctx as unknown as { get: GetService }).get.bind(ctx)
@@ -127,12 +132,16 @@ export function apply(ctx: Context, config: DomeryConfig): void {
   const registerTools = (): void => {
     for (const dispose of toolDisposers) dispose();
     toolDisposers = domeryTools(config, oauth, {
+      jobs,
       getLocale: () => activeLocale,
       getStyle: () => activeStyle,
       getRepoIds: repoIdsForExec,
       getRepoId: (exec) => repoIdsForExec(exec)[0] ?? '',
     })
-      .concat(dashboardSkillsTools(config, { getLocale: () => activeLocale }))
+      .concat(dashboardSkillsTools(config, { getLocale: () => activeLocale }).map(tool => ({
+        ...tool,
+        execute: (...args: Parameters<typeof tool.execute>) => jobs.during(async () => tool.execute(...args)),
+      })))
       .map((tool) => ctx.tools.register(tool));
   };
   const setLocale = (value: unknown): ToolLocale => {
@@ -219,6 +228,20 @@ export function apply(ctx: Context, config: DomeryConfig): void {
         effect: (fn: () => (() => void) | void, name?: string) => void;
         connection: ConnectionLike;
       };
+      scoped.effect(() => {
+        const dispose = scoped.connection.fetch.register({
+          path: '/api/dsh-ai-data-dashboard/cloud',
+          methods: ['POST'],
+          requestBody: 'buffered',
+          fetch: async (request) => {
+            const input = await request.json().catch(() => null) as { action?: string } | null;
+            if (input?.action !== 'maintenance') return new Response(null, { status: 400 });
+            return Response.json(await updates(input), { headers: { 'cache-control': 'no-store' } });
+          },
+        });
+        return () => { void dispose(); };
+      }, name + '.update-api');
+
       scoped.effect(() => {
         const dispose = scoped.connection.fetch.register({
           path: '/api/ai-dashboard/locale',
@@ -331,7 +354,7 @@ export function apply(ctx: Context, config: DomeryConfig): void {
           path: '/api/ai-dashboard/artifact/html',
           methods: ['GET'],
           requestBody: 'buffered',
-          fetch: (request) => handleDomeryArtifactHtml(config, request),
+          fetch: (request) => jobs.during(() => handleDomeryArtifactHtml(config, request)),
         });
         return () => { void dispose(); };
       }, 'ai-dashboard.artifact-html');
@@ -342,7 +365,7 @@ export function apply(ctx: Context, config: DomeryConfig): void {
           methods: ['POST'],
           requestBody: 'buffered',
           // 预览 HTML 通过宿主转发到这里，再由 Host 调用Axirow execute_dashboard_sql action。
-          fetch: (request) => handleDashboardSql(config, request),
+          fetch: (request) => jobs.during(() => handleDashboardSql(config, request)),
         });
         return () => { void dispose(); };
       }, 'ai-dashboard.dashboard-sql-api');
@@ -379,7 +402,7 @@ export function apply(ctx: Context, config: DomeryConfig): void {
             path: route.path,
             methods: route.methods,
             requestBody: 'buffered',
-            fetch: (request) => handleSkillsApi(request),
+            fetch: (request) => jobs.during(() => handleSkillsApi(request)),
           });
           return () => { void dispose(); };
         }, `ai-dashboard.skills-${route.name}-api`);

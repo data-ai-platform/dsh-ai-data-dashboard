@@ -704,11 +704,11 @@ export function DynamicReportControl({
           textOverflow: 'ellipsis',
           color: 'var(--dsw-alias-label-primary, #1f2329)',
         }}>{triggerSummary}</span>
-        <IconChevronDownOutlineRegular
-          className="dsh-dynamic-report-chevron"
-          size={12}
-          style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform 120ms ease' }}
-        />
+        <span className="dsh-dynamic-report-chevron" style={{
+          display: 'inline-flex', transform: open ? 'rotate(180deg)' : undefined, transition: 'transform 120ms ease',
+        }}>
+          <IconChevronDownOutlineRegular size={12} />
+        </span>
       </button>
       {open && (Portal ? <Portal>{menu}</Portal> : menu)}
     </div>

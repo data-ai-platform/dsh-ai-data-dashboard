@@ -4,7 +4,8 @@
  * 工具名与Axirow OpenAPI action 同名，参数遵循接口文档（camelCase）。
  * 所有写操作都要求显式 id，列表、详情、引擎和元数据读取为并发安全。
  */
-import { defineTool, type JsonValue, type ToolDefinition } from '@deepseek-ai/dsh-tools';
+import type { JsonValue } from '@deepseek-ai/dsh-util-values';
+import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools';
 import { makeDomeryApi, type DomeryResult } from './api.ts';
 import type { DomeryConfig } from './config.ts';
 import {
@@ -53,7 +54,7 @@ function randomRequestId(): string {
   return uuid ? `dashboard-${uuid}` : `dashboard-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function presentResultMeta(result: { isError: boolean; meta?: JsonValue }) {
+function presentResultMeta(_args: unknown, result: { isError: boolean; meta?: JsonValue }) {
   if (result.isError) return undefined;
   const meta = result.meta !== null && typeof result.meta === 'object' && !Array.isArray(result.meta)
     ? result.meta as Record<string, unknown>
