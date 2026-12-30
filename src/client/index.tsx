@@ -1878,7 +1878,7 @@ export function apply(ctx: ClientContext): void {
     }
   };
 
-  // 会话内只拦下 https://domery.ai/ai-chat?conversation=<id>，按会话打开动态看板里的对应产物。
+  // 会话内只拦下 https://axirow.ai/ai-chat?conversation=<id>，按会话打开动态看板里的对应产物。
   ctx.effect(() => {
     const onClick = (event: MouseEvent): void => {
       if (event.defaultPrevented || event.button !== 0

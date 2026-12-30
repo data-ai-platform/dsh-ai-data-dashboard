@@ -315,7 +315,7 @@ test('插件详情页界面入口设置：可关闭左侧边栏与聊天输入�
   assert.match(source, /DASHBOARD_UI_SETTINGS_KEY/);
 });
 
-test('会话内产物链接：插件客户端只捕获 domery.ai 会话链接并打开动态看板产物', () => {
+test('会话内产物链接：插件客户端只捕获 axirow.ai 会话链接并打开动态看板产物', () => {
   const source = readFileSync(join(root, 'src/client/index.tsx'), 'utf8');
   assert.match(source, /parseDashboardDeepLinkTarget\(target\.href\)/);
   assert.match(source, /target\.closest\('\[data-ai-dashboard-external\]'\)\) return/);

@@ -15,8 +15,8 @@ const config = {
   oauthClientId: 'deepseek-harness',
   oauthScope: 'skills',
   oauthRedirectUri: 'http://127.0.0.1:63164/ai-dashboard/oauth/callback',
-  tokenPageUrl: 'https://domery.ai/skills-token',
-  platformUrlPrefix: 'https://domery.ai/ai-chat?conversation=',
+  tokenPageUrl: 'https://axirow.ai/skills-token',
+  platformUrlPrefix: 'https://axirow.ai/ai-chat?conversation=',
   tokenFile,
   pollIntervalMs: 5,
   maxWaitMs: 500,
@@ -279,7 +279,7 @@ test('html_dashboard_poll：Axirow消息 status 不是 0/1 时立即按Axirow错
   assert.match(meta.message, /模型配额不足/);
   assert.match(polled.text, /^任务失败：/);
   assert.match(polled.text, /模型配额不足/);
-  assert.match(polled.text, /请去Axirow查看任务详情：https:\/\/domery\.ai\/ai-chat\?conversation=conv-err/);
+  assert.match(polled.text, /请去Axirow查看任务详情：https:\/\/axirow\.ai\/ai-chat\?conversation=conv-err/);
 });
 
 test('html_dashboard_fetch_artifact：只按结论定位 HTML 产物，返回去Axirow查看/编辑链接且不下载', async () => {
@@ -321,7 +321,7 @@ test('html_dashboard_fetch_artifact：只按结论定位 HTML 产物，返回去
     assert.equal(meta.source, 'ai-dashboard');
     assert.equal(meta.artifactType, 'html');
     assert.equal(meta.fileName, expected);
-    assert.equal(meta.platformUrl, 'https://domery.ai/ai-chat?conversation=conv-artifact');
+    assert.equal(meta.platformUrl, 'https://axirow.ai/ai-chat?conversation=conv-artifact');
     assert.equal('fileUrl' in meta, false);
     assert.equal('localPath' in meta, false);
     assert.equal(calls.length, 1);
@@ -329,7 +329,7 @@ test('html_dashboard_fetch_artifact：只按结论定位 HTML 产物，返回去
     assert.doesNotMatch(value.text, /files\.test/);
     assert.doesNotMatch(value.text, /请调用 present/);
     assert.match(value.text, /Axirow/);
-    assert.ok(value.text.includes('https://domery.ai/ai-chat?conversation=conv-artifact'));
+    assert.ok(value.text.includes('https://axirow.ai/ai-chat?conversation=conv-artifact'));
     assert.doesNotMatch(value.text, /ai-dashboard=artifact/);
   }
   // 成功定位的产物会登记到左侧「HTML 看板」面板的数据源里。

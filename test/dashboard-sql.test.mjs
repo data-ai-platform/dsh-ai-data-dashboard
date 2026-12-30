@@ -23,8 +23,8 @@ const config = {
   oauthClientId: 'deepseek-harness',
   oauthScope: 'skills',
   oauthRedirectUri: '',
-  tokenPageUrl: 'https://domery.ai/skills-token',
-  platformUrlPrefix: 'https://domery.ai/ai-chat?conversation=',
+  tokenPageUrl: 'https://axirow.ai/skills-token',
+  platformUrlPrefix: 'https://axirow.ai/ai-chat?conversation=',
   tokenFile,
   pollIntervalMs: 5,
   maxWaitMs: 500,
@@ -77,10 +77,10 @@ const DataService = {
 
 test('HTML 改写：支持绝对地址、双引号与紧凑写法，且不误伤普通 HTML', () => {
   const absolute = `<html><head></head><body><script>
-fetch("https://domery.ai${LEGACY_DASHBOARD_SQL_ENDPOINT}",{method:"POST",body:JSON.stringify({sql:req.sql,queryId:req.queryId})})
+fetch("https://axirow.ai${LEGACY_DASHBOARD_SQL_ENDPOINT}",{method:"POST",body:JSON.stringify({sql:req.sql,queryId:req.queryId})})
 </script></body></html>`;
   const rewritten = rewriteDashboardSqlHtml(absolute);
-  assert.equal(rewritten.includes('https://domery.ai'), false);
+  assert.equal(rewritten.includes('https://axirow.ai'), false);
   assert.match(rewritten, new RegExp(`fetch\\("${DASHBOARD_SQL_ROUTE}"`));
   assert.match(rewritten, /action:\s*'execute_dashboard_sql',\s*params:\s*\{sql:req\.sql,queryId:req\.queryId\}/);
 

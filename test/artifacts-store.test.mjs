@@ -73,21 +73,21 @@ test('recordArtifact：落盘、去重、移到最前并保留时间戳', async 
     conversationId: 'conv-1',
     fileName: 'report-a.html',
     sourcePath: 'reports/report-a.html',
-    platformUrl: 'https://domery.ai/ai-chat?conversation=conv-1',
+    platformUrl: 'https://axirow.ai/ai-chat?conversation=conv-1',
     createdAt: '2026-12-23T07:00:00.000Z',
   });
   await recordArtifact(file, {
     conversationId: 'conv-2',
     fileName: 'report-b.html',
     sourcePath: 'report-b.html',
-    platformUrl: 'https://domery.ai/ai-chat?conversation=conv-2',
+    platformUrl: 'https://axirow.ai/ai-chat?conversation=conv-2',
     createdAt: '2026-12-23T07:01:00.000Z',
   });
   await recordArtifact(file, {
     conversationId: 'conv-1',
     fileName: 'report-a.html',
     sourcePath: 'reports/report-a-v2.html',
-    platformUrl: 'https://domery.ai/ai-chat?conversation=conv-1',
+    platformUrl: 'https://axirow.ai/ai-chat?conversation=conv-1',
     createdAt: '2026-12-23T07:02:00.000Z',
   });
 
@@ -145,11 +145,11 @@ test('handleDomeryArtifactsApi：GET 列表、DELETE 移除、缺参数返回 40
   const migrated = await handleDomeryArtifactsApi(
     tokenFile,
     new Request('http://127.0.0.1/api/ai-dashboard/artifacts'),
-    'https://domery.ai/ai-chat?conversation=',
+    'https://axirow.ai/ai-chat?conversation=',
   );
   assert.equal(
     (await migrated.json()).artifacts[0].platformUrl,
-    'https://domery.ai/ai-chat?conversation=conv-9',
+    'https://axirow.ai/ai-chat?conversation=conv-9',
   );
 
   const bad = await handleDomeryArtifactsApi(tokenFile, new Request('http://127.0.0.1/api/ai-dashboard/artifacts?conversationId=conv-9', {
