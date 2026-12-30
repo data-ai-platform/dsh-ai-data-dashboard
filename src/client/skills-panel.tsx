@@ -36,7 +36,12 @@ import {
 } from '../skills.ts';
 import { classifyMessage } from '../fragment.ts';
 import { FETCH_MAX_RETRIES, fetchWithRetry, isRetryableHttpStatus } from '../fetch-retry.ts';
-import { invalidateSemanticRepoCache } from '../repo-cache.ts';
+import {
+  getCachedSemanticRepos,
+  invalidateSemanticRepoCache,
+  isSemanticRepoCacheFresh,
+  refreshSemanticRepoCache,
+} from '../repo-cache.ts';
 
 export type Translate = (key: string, params?: Record<string, unknown>) => string;
 
@@ -2276,22 +2281,32 @@ export function SkillsPanel({
   useEffect(() => {
     if (!active || section !== 'repos') return undefined;
     const controller = new AbortController();
-    setRepos((current) => ({ ...current, loading: true, error: '' }));
-    void skillsQuery<unknown>('repos', {
-      repoType,
-      pageNo: repoPage,
-      pageSize: REPO_PAGE_SIZE,
-    }, controller.signal)
-      .then((raw) => {
+    const show = (all: SemanticRepo[], loading: boolean, error = ''): void => {
+      const filtered = repoType === 'all'
+        ? all
+        : all.filter((repo) => repo.repoType === repoType);
+      const start = (repoPage - 1) * REPO_PAGE_SIZE;
+      const items = filtered.slice(start, start + REPO_PAGE_SIZE);
+      setRepos({
+        items,
+        total: filtered.length,
+        hasMore: start + items.length < filtered.length,
+        loading,
+        error,
+      });
+    };
+    const cached = getCachedSemanticRepos();
+    if (cached) {
+      const fresh = isSemanticRepoCacheFresh();
+      show(cached, !fresh);
+      if (fresh) return () => controller.abort();
+    } else {
+      setRepos((current) => ({ ...current, loading: true, error: '' }));
+    }
+    void refreshSemanticRepoCache()
+      .then((all) => {
         if (controller.signal.aborted) return;
-        const list = normalizeRepoList(raw);
-        setRepos({
-          items: list.items,
-          ...(list.total !== undefined ? { total: list.total } : {}),
-          hasMore: list.hasMore ?? list.items.length >= REPO_PAGE_SIZE,
-          loading: false,
-          error: '',
-        });
+        show(all, false);
       })
       .catch((reason) => {
         if (controller.signal.aborted) return;
@@ -2589,7 +2604,11 @@ export function SkillsPanel({
                   fontWeight: isActive ? 600 : 400,
                 }}
                 onClick={() => {
-                  setRepoType(type);
+                  if (repoType === type) {
+                    reloadRepos();
+                  } else {
+                    setRepoType(type);
+                  }
                   setRepoPage(1);
                 }}
               >

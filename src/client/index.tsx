@@ -20,6 +20,7 @@ import {
   type DashboardUiSettings,
 } from '../ui-settings.ts';
 import { FETCH_MAX_RETRIES, fetchWithRetry, isRetryableHttpStatus } from '../fetch-retry.ts';
+import { startSemanticRepoPreload } from '../repo-cache.ts';
 import { requestKnowledgeEntry } from '../knowledge-entry.ts';
 import { setLoginEntryOpener } from '../login-entry.ts';
 import { parseDashboardDeepLinkTarget } from '../deep-link.ts';
@@ -1711,6 +1712,9 @@ export function apply(ctx: ClientContext): void {
     reportLocale();
     return () => { unsubscribe?.(); };
   }, 'ai-dashboard.locale-report');
+
+  // 语义库列表缓存：插件加载时立即预加载，之后每 10 分钟刷新一次。
+  ctx.effect(() => startSemanticRepoPreload(), 'ai-dashboard.semantic-repo-preload');
 
   // 其他标签页修改界面入口设置后，当前页面同步隐藏/恢复对应插槽。
   ctx.effect(() => {

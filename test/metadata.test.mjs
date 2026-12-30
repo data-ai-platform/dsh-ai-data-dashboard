@@ -13,9 +13,12 @@ function readJson(path) {
 test('插件包名为 dsh-ai-data-dashboard，并与 patch 和客户端模块 ID 一致', () => {
   const manifest = readJson('package.json');
   assert.equal(manifest.name, 'dsh-ai-data-dashboard');
+  assert.equal(manifest.version, '1.3.15');
   const lock = readJson('package-lock.json');
   assert.equal(lock.name, 'dsh-ai-data-dashboard');
   assert.equal(lock.packages[''].name, 'dsh-ai-data-dashboard');
+  assert.equal(lock.version, manifest.version);
+  assert.equal(lock.packages[''].version, manifest.version);
   assert.match(
     readFileSync(join(root, 'cordis.patch.yml'), 'utf8'),
     /name:\s*'dsh-ai-data-dashboard'/,
@@ -222,7 +225,7 @@ test('聊天框动态报告入口：合并知识库与报告样式，点开后�
   assert.match(report, /\/api\/ai-dashboard\/style/);
   assert.match(report, /\/api\/ai-dashboard\/knowledge-base/);
   assert.match(report, /getCachedSemanticRepos\(\)/);
-  assert.match(report, /cacheSemanticRepos\(list\)/);
+  assert.match(report, /cacheSemanticRepos\(list/);
   assert.match(report, /isSemanticRepoCacheFresh\(\)/);
   assert.match(report, /hasSnapshotRef/);
   assert.match(report, /data-conversation-scroll\]\:has\(\[data-ai-dynamic-report\]\) \[data-chat-turn-spacer\]/);
@@ -230,6 +233,9 @@ test('聊天框动态报告入口：合并知识库与报告样式，点开后�
   assert.doesNotMatch(report, /data-composer-dock/);
   assert.doesNotMatch(report, /variant === 'hero'/);
   assert.match(panel, /invalidateSemanticRepoCache\(\)/);
+  assert.match(panel, /refreshSemanticRepoCache\(\)/);
+  assert.match(source, /startSemanticRepoPreload\(\)/);
+  assert.match(source, /ai-dashboard\.semantic-repo-preload/);
   const messages = readJson('locale/zh.json').messages;
   const en = readJson('locale/en.json').messages;
   for (const key of [

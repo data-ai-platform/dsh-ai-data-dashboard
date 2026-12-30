@@ -353,15 +353,12 @@ test('makeDomeryApi: 临时性 5xx 自动重试三次后成功', async () => {
   assert.equal(result.code, 0);
 });
 
-test('semanticRepoList: repoType=all Axirow返回空列表时按分组回退并去重', async () => {
+test('semanticRepoList: repoType=all 直接并行查询 user/install 并合并去重', async () => {
   const calls = [];
   const api = makeDomeryApi({ apiUrl: 'https://example.test/api', token: 'T', timeoutMs: 1000 }, async (_url, init) => {
     const body = JSON.parse(init.body);
     calls.push(body);
     const repoType = body.params.repoType;
-    if (repoType === 'all') {
-      return new Response(JSON.stringify({ code: 0, data: { list: [], total: 0 } }), { status: 200 });
-    }
     if (repoType === 'user') {
       return new Response(JSON.stringify({ code: 0, data: { list: [
         { id: 'r-1', name: '销售库', repo_type: 'user' },
@@ -387,8 +384,8 @@ test('semanticRepoList: repoType=all Axirow返回空列表时按分组回退并�
   assert.equal(result.data.list[1].repoGroup, 'install');
   assert.equal(result.data.mergedFrom.includes('user'), true);
   assert.equal(result.data.mergedFrom.includes('install'), true);
-  assert.equal(calls[0].params.repoType, 'all');
-  assert.deepEqual(calls.slice(1).map((call) => call.params.repoType), ['user', 'install']);
+  assert.deepEqual(calls.map((call) => call.params.repoType), ['user', 'install']);
+  assert.deepEqual(calls.map((call) => [call.params.pageNo, call.params.pageSize]), [[1, 500], [1, 500]]);
 
   calls.length = 0;
   const userOnly = await makeDomeryApi({ apiUrl: 'https://example.test/api', token: 'T', timeoutMs: 1000 }, async (_url, init) => {

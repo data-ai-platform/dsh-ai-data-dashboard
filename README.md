@@ -26,6 +26,7 @@
 - **语义库「去对话」快捷入口**：语义库列表、语义库详情和知识项页中选中的语义库都提供「去对话」按钮；点击后跳回会话页，并自动把该语义库选中为看板的知识库。
 - **语义库推荐问题**：仅为数据广场语义库（`repoType === "install"`）的卡片提供「推荐问题」展开区，调用 `repo_recommend_queries`（`repoIds`、`agentIds`、`pageNo`、`pageSize=3`），从响应 `data.list` 最多展示 3 条问题名称与描述，支持刷新。点击某个问题会创建新会话，自动选中该语义库作为知识库，并以 `/ai-data-dashboard` 技能前缀、附带「直接使用当前已选知识库生成看板，不再确认」的指令把问题预填到聊天框；用户发送时 DSH 会注入看板技能并直接调用 `html_dashboard_generate`，不再先推荐知识库或询问确认。
 - **接口重试与错误提示**：客户端到 Host、Host 到Axirow（包括 OAuth token 换取、产物文件读取）的请求遇到网络异常或 408/425/429/5xx 等临时性错误时，最多自动重试 3 次（指数退避）；401 与业务错误不重试。重试耗尽后的错误提示会标明重试信息；推荐问题区和各列表页提供刷新按钮。
+- **语义库列表缓存与预加载**：插件加载后立即预加载，之后每 10 分钟刷新我的语义库；**数据广场缓存 2 小时**，10 分钟预加载时仅在数据广场缓存过期或不存在时请求。数据广场只有返回非空列表时才写入缓存，空结果不缓存并清除旧的数据广场缓存，下次会重新请求。语义库页的「全部 / 我的 / 数据广场」和聊天框「数据语义库」选择器共用缓存，过期时先渲染旧列表再后台刷新；点击刷新或执行语义库写操作会失效缓存并重新加载。
 - **会话内产物链接**：只识别 `https://domery.ai/ai-chat?conversation=<id>` 这一种链接（必须是 `https`、域名 `domery.ai`、路径 `/ai-chat`，并带 `conversation` 参数）。在 DSH 会话内左键点击时，客户端捕获点击、按 `conversationId` 在「看板」里选择该会话最新的 HTML 产物并打开预览；不再拦截 `dsh://`、面板参数或其他域名/路径的 http(s) 链接。`html_dashboard_fetch_artifact` 返回的产物链接就是该格式，工具结果会提示助手把它放进回复；在外部浏览器点击则进入Axirow会话页。
 - **界面入口可配置**：插件详情页的「界面入口」可分别关闭左侧边栏的「数据语义库」「看板」入口，以及聊天框上方的「看板」入口；关闭后对应插槽会注销，不再占位。设置立即生效并保存在当前浏览器。
 - **未登录态统一的「去登录」入口**：数据语义库 / 数据连接 / 知识项页面的加载错误与弹窗错误、对话中的工具结果卡片，以及侧边栏产物预览的未登录状态，都提供「去登录」按钮；点击后会直接启动 OAuth 并在新窗口/标签页打开登录地址，不离开当前侧边栏，也不跳转插件详情页。登录完成后侧边栏会通过登录成功事件自动重新拉取数据。主页面账号栏和插件账号设置只在未登录、授权过期或等待授权时显示登录按钮；已登录后只显示「已登录」状态，不再显示「重新登录」按钮。
@@ -73,9 +74,10 @@
 - `action=new` 固定附带调用方信息：`caller_type: "dsh"`、`caller: "dsh-ai-data-dashboard"`（插件包名）。
 - 默认 `apiUrl` 为 `https://domery.ai/external/abi_shakespeare/openapi/open/skills`（与基础插件及网关路径一致）。如直连文档中的 Dola 环境，可通过插件配置覆盖 `apiUrl`，例如 `https://dola.woa.com/abi_shakespeare/openapi/open/skills`。
 - `connectionId` 在归一化层保存为字符串，调用Axirow action 前会转回文档要求的整数。
-- Axirow `semantic_repo_list` 在部分环境对 `repoType=all` 误返回空列表；插件检测到后会改为查询 `user`（我的）与 `install`（数据广场）两个分组并合并去重，因此「全部」也能看到这两类语义库。
+- Axirow `semantic_repo_list` 在部分环境对 `repoType=all` 会误返回空列表或响应较慢；查询「全部」时插件直接并行查询 `user`（我的）与 `install`（数据广场）两个分组并合并去重，避免等待 all 请求；当前页签再次点击会重新加载。
 - 知识项列表使用Axirow只读 `repo_list`（`need_item_detail: true`），按语义库 `repo_id` 聚合 `items` 及其 `fields`；页面「详情」与 `knowledge_item_list` 均按语义库维度展示。
 - 知识项创建：`knowledge-item-register` 路由调用 `datasource_register`（`repoId` + `datasourceConnectionId` + `tables`，可能耗时到分钟级，非幂等）；`knowledge-item-upload` 路由转发 multipart 到 `open/file_upload`（单次 ≤ 25MB）；两者均拒绝数据广场语义库（`market-` 开头，返回 403 READ_ONLY），`knowledge_item_create` 同样拒绝。
+- 请求超时：普通平台接口默认 **30 秒**（配置项 `requestTimeoutMs`）；`datasource_register` 默认 180 秒，文件上传默认 120 秒；客户端遇到临时性 HTTP/网络错误最多重试 3 次，因此最长耗时还会叠加客户端重试。
 - 看板查询：`POST /api/ai-dashboard/dashboard-sql` 校验 `queryId`、`sql` / `sqlTemplate`、`dashboardId`、`assetId`、`params`、`forceRefresh` 后转发为Axirow `execute_dashboard_sql` action；HTML 预览每次读取时自动完成地址与请求信封改写。
 - `params` 中命中 `password` / `secret` / `token` / `credential` / `privateKey` / `accessKey` / `apiKey` 等字段会在返回浏览器和 Agent 前剔除；详情仅显示 `hasPassword`/`passwordSet` 状态。
 - 浏览器侧路由位于 `/api/ai-dashboard/skills/*`，注册在 DSH 的 `connection.fetch` 上，仅本机会话所有者可访问；写请求会校验同源与 `application/json`。

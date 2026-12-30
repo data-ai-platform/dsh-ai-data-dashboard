@@ -200,7 +200,7 @@ export function DynamicReportControl({
         const pendingEntry = getKnowledgeEntryRequest();
         if (pendingEntry && list.some((repo) => repo.repoId === pendingEntry.repoId)) {
           if (controller.signal.aborted) return;
-          cacheSemanticRepos(list);
+          cacheSemanticRepos(list, { preserveFreshDataPlaza: true });
           hasSnapshotRef.current = true;
           setRepos(list);
           setStatus('ready');
@@ -243,7 +243,7 @@ export function DynamicReportControl({
         }
         if (controller.signal.aborted) return;
         const valid = stored.filter((id) => list.some((repo) => repo.repoId === id));
-        cacheSemanticRepos(list);
+        cacheSemanticRepos(list, { preserveFreshDataPlaza: true });
         hasSnapshotRef.current = true;
         setRepos(list);
         setSelectedIds(valid);

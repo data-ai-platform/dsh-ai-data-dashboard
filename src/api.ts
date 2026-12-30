@@ -287,18 +287,8 @@ export function makeDomeryApi(
         return withRepoGroup(await request('semantic_repo_list', params), requestedType);
       }
 
-      let first: DomeryResult | undefined;
-      let firstError: unknown;
-      try {
-        first = await request('semantic_repo_list', { ...params, repoType: 'all' });
-        if (rawRowsOf(first.data).length > 0) return first;
-      } catch (error) {
-        // repoType=all 的请求失败时，继续尝试按分组查询，尽量给出可用列表。
-        firstError = error;
-      }
-
-      // 实测Axirow semantic_repo_list 在 repoType=all 时可能返回空列表（即使 user 分组有数据）。
-      // 此时改为查询 user（我的）与 install（数据广场）分组并合并去重。
+      // 实测Axirow semantic_repo_list 在 repoType=all 时可能返回空列表或较慢。
+      // 直接并行查询 user（我的）与 install（数据广场）分组并合并去重，避免等待失效的 all 请求。
       const categories = ['user', 'install'];
       const settled = await Promise.allSettled(categories.map((repoType) =>
         request('semantic_repo_list', {
@@ -321,10 +311,9 @@ export function makeDomeryApi(
             : entry);
         }
       }
-      if (merged.length === 0) {
-        if (first) return first;
-        if (firstError instanceof Error) throw firstError;
-        throw new DomeryApiError('business', '语义库列表查询失败');
+      const failures = settled.filter((outcome): outcome is PromiseRejectedResult => outcome.status === 'rejected');
+      if (merged.length === 0 && failures.length === categories.length) {
+        throw failures[0].reason;
       }
       const pageNo = pageNumber(params.pageNo, 1, 10000);
       const pageSize = pageNumber(params.pageSize, 100, 500);

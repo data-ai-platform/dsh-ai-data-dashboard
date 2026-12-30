@@ -123,9 +123,13 @@ test('聊天框语义库列表只取基础列表，不传 need_item_detail', asy
   assert.equal(response.status, 200);
   assert.deepEqual(requestLog, [{
     action: 'semantic_repo_list',
-    params: { repoType: 'all', pageNo: 1, pageSize: 500 },
+    params: { repoType: 'user', pageNo: 1, pageSize: 500 },
+  }, {
+    action: 'semantic_repo_list',
+    params: { repoType: 'install', pageNo: 1, pageSize: 500 },
   }]);
   assert.equal('need_item_detail' in requestLog[0].params, false);
+  assert.equal('need_item_detail' in requestLog[1].params, false);
 });
 
 test('语义库参数校验：空名称、空 patch、缺少 repoId', async () => {
