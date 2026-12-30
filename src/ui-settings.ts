@@ -4,7 +4,7 @@ export const DASHBOARD_UI_SETTINGS_KEY = 'ai-dashboard.ui-settings.v1';
 export interface DashboardUiSettings {
   /** 左侧边栏「数据语义库」入口。 */
   sidebarSemantic: boolean;
-  /** 左侧边栏「动态看板」入口。 */
+  /** 左侧边栏「看板」入口。 */
   sidebarDynamic: boolean;
   /** 聊天输入框「动态报告」入口（内部配置知识库与报告样式）。 */
   composerDynamicReport: boolean;
@@ -25,12 +25,14 @@ export function normalizeDashboardUiSettings(value: unknown): DashboardUiSetting
   const record = value !== null && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown>
     : {};
+  // 曾短暂使用过单一 sidebarWorkbench 开关；升级回两个入口时用它作为缺省值。
+  const legacySidebarVisible = booleanOr(record.sidebarWorkbench, true);
   // 旧版本把知识库与报告样式拆成两个开关；合并后只要其中一个被关闭，就保留“隐藏入口”的意图。
   const legacyComposer = booleanOr(record.composerKnowledgeBase, true)
     && booleanOr(record.composerReportStyle, true);
   return {
-    sidebarSemantic: booleanOr(record.sidebarSemantic, DEFAULT_DASHBOARD_UI_SETTINGS.sidebarSemantic),
-    sidebarDynamic: booleanOr(record.sidebarDynamic, DEFAULT_DASHBOARD_UI_SETTINGS.sidebarDynamic),
+    sidebarSemantic: booleanOr(record.sidebarSemantic, legacySidebarVisible),
+    sidebarDynamic: booleanOr(record.sidebarDynamic, legacySidebarVisible),
     composerDynamicReport: booleanOr(
       record.composerDynamicReport,
       legacyComposer,

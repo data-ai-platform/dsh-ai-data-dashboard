@@ -14,6 +14,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DomeryApiError, makeDomeryApi, type DomeryResult } from './api.ts';
 import type { DomeryConfig } from './config.ts';
+import { readBestToken } from './token-store.ts';
 
 export const DASHBOARD_SQL_ROUTE = '/api/ai-dashboard/dashboard-sql';
 export const DASHBOARD_SQL_ACTION = 'execute_dashboard_sql';
@@ -82,11 +83,7 @@ function expandHome(path: string): string {
 }
 
 async function readToken(config: DomeryConfig): Promise<string> {
-  try {
-    return (await readFile(expandHome(config.tokenFile), 'utf8')).trim();
-  } catch {
-    return '';
-  }
+  return readBestToken(config);
 }
 
 function jsonResponse(status: number, body: unknown): Response {

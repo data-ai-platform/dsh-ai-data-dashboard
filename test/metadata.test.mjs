@@ -13,7 +13,7 @@ function readJson(path) {
 test('插件包名为 dsh-ai-data-dashboard，并与 patch 和客户端模块 ID 一致', () => {
   const manifest = readJson('package.json');
   assert.equal(manifest.name, 'dsh-ai-data-dashboard');
-  assert.equal(manifest.version, '1.3.15');
+  assert.equal(manifest.version, '1.3.16');
   const lock = readJson('package-lock.json');
   assert.equal(lock.name, 'dsh-ai-data-dashboard');
   assert.equal(lock.packages[''].name, 'dsh-ai-data-dashboard');
@@ -32,9 +32,9 @@ test('插件包名为 dsh-ai-data-dashboard，并与 patch 和客户端模块 ID
   assert.match(source, /plugins\.bundle\.activation', key: 'dsh-ai-data-dashboard'/);
 });
 
-test('插件市场图标：package.json icon 指向文稿中的 axirow.png 副本', () => {
+test('插件市场图标：package.json icon 指向文稿中的 axirow-icon.png 副本', () => {
   const manifest = readJson('package.json');
-  assert.equal(manifest.icon, 'assets/axirow.png');
+  assert.equal(manifest.icon, 'assets/axirow-icon.png');
   assert.ok(manifest.files.includes('assets'));
   const icon = readFileSync(join(root, manifest.icon));
   assert.ok(icon.byteLength > 0 && icon.byteLength <= 256 * 1024);
@@ -170,19 +170,29 @@ test('客户端只注册 HTML 生成相关工具视图，不再有知识库列�
   assert.equal(source.includes("'domery-artifact-preview'"), false);
   assert.match(source, /const SEMANTIC_PANEL_ID = 'ai-dashboard-semantic'/);
   assert.match(source, /const DYNAMIC_PANEL_ID = 'ai-dashboard-dynamic'/);
+  assert.match(source, /const DASHBOARD_HTML_REPORT_SLOT = 'ai-dashboard\.dashboards\.html-report'/);
+  assert.match(source, /const DASHBOARD_VISUAL_REPORT_SLOT = 'ai-dashboard\.dashboards\.visual-report'/);
+  assert.match(source, /const DASHBOARD_SHARED_STYLE_SLOT = 'ai-dashboard\.dashboards\.shared-style'/);
+  assert.equal((source.match(/name: 'main'/g) ?? []).length, 2, '保留数据语义库与看板两个主面板');
   assert.match(source, /name: 'main', key: SEMANTIC_PANEL_ID/, '必须注册数据语义库主面板');
-  assert.match(source, /name: 'main', key: DYNAMIC_PANEL_ID/, '必须注册动态看板主面板');
-  assert.match(source, /id: SEMANTIC_PANEL_ID/, '必须注册数据语义库侧边栏入口');
-  assert.match(source, /id: DYNAMIC_PANEL_ID/, '必须注册动态看板侧边栏入口');
-  assert.match(source, /function ArtifactsPanelIcon[\s\S]*?<svg[\s\S]*?<\/svg>/, '左侧栏入口必须有图标');
+  assert.match(source, /name: 'main',\s*key: DYNAMIC_PANEL_ID/, '必须注册看板主面板');
+  assert.equal((source.match(/id: SEMANTIC_PANEL_ID/g) ?? []).length, 1, '必须保留数据语义库侧边栏入口');
+  assert.equal((source.match(/id: DYNAMIC_PANEL_ID/g) ?? []).length, 1, '必须保留看板侧边栏入口');
+  assert.match(source, /\[DASHBOARD_HTML_REPORT_SLOT\]: \{ kind: 'single', scope: 'root' \}/, '看板面板必须声明 HTML 报告子槽位');
+  assert.match(source, /\[DASHBOARD_VISUAL_REPORT_SLOT\]: \{ kind: 'single', scope: 'root' \}/, '看板面板必须声明视觉报告产物子槽位');
+  assert.match(source, /\[DASHBOARD_SHARED_STYLE_SLOT\]: \{ kind: 'single', scope: 'root' \}/, '看板面板必须声明共享样式能力槽位');
+  assert.match(source, /renderSlot\([\s\S]*?DASHBOARD_HTML_REPORT_SLOT/, '看板面板必须渲染 HTML 报告子槽位');
+  assert.match(source, /renderSlot\([\s\S]*?DASHBOARD_VISUAL_REPORT_SLOT/, '看板面板必须渲染视觉报告产物子槽位');
+  assert.match(source, /function ArtifactsPanelIcon[\s\S]*?<svg[\s\S]*?<\/svg>/, '看板入口必须有图标');
   assert.match(source, /function SemanticPanelIcon[\s\S]*?<svg[\s\S]*?<\/svg>/, '数据语义库入口必须有图标');
 });
 
-test('国际化字典包含数据语义库与动态看板两个侧边栏入口的文案', () => {
+test('国际化字典包含两个侧边栏入口与看板来源页签的文案', () => {
   for (const locale of ['zh', 'en']) {
     const messages = readJson(`locale/${locale}.json`).messages;
     for (const key of [
-      'semanticPanelLabel', 'dynamicPanelLabel', 'artifactsPageTitle', 'artifactsPageHint', 'artifactsRefresh',
+      'semanticPanelLabel', 'dynamicPanelLabel', 'dashboardSourceTabsAria', 'sourceTabDynamic', 'sourceTabVisualReport', 'sourceTabHtmlReports',
+      'visualReportUnavailable', 'htmlReportUnavailable', 'artifactsPageTitle', 'artifactsPageHint', 'artifactsRefresh',
       'artifactsLoading', 'artifactsEmpty', 'artifactsLoadError', 'artifactsRemove', 'artifactsCount',
       'artifactsTabOverview',
     ]) {
@@ -190,9 +200,14 @@ test('国际化字典包含数据语义库与动态看板两个侧边栏入口�
       assert.ok(messages[key].length > 0, `${locale}.${key}`);
     }
   }
-  assert.equal(readJson('locale/zh.json').messages.semanticPanelLabel, '数据语义库');
-  assert.equal(readJson('locale/zh.json').messages.dynamicPanelLabel, '看板');
-  assert.equal(readJson('locale/zh.json').messages.artifactsTabOverview, '总览');
+  const zh = readJson('locale/zh.json').messages;
+  assert.equal(zh.semanticPanelLabel, '数据语义库');
+  assert.equal(zh.dynamicPanelLabel, '看板');
+  assert.equal(zh.sourceTabDynamic, '动态看板');
+  assert.equal(zh.sourceTabVisualReport, '报告产物');
+  assert.equal(zh.sourceTabHtmlReports, 'HTML 报告');
+  assert.equal(zh.workbenchPanelLabel, undefined);
+  assert.equal(zh.artifactsTabOverview, '总览');
   // 左侧面板顶部是「总览 + 每个产物一个 tab」，点开 tab / 预览都在面板内就地加载 iframe，不切换主面板。
   const source = readFileSync(join(root, 'src/client/index.tsx'), 'utf8');
   const previewBody = /const openPreview = \(target: ArtifactPreviewTarget\) => \{([\s\S]*?)\n  \};/.exec(source)?.[1] ?? '';
@@ -211,7 +226,9 @@ test('聊天框动态报告入口：合并知识库与报告样式，点开后�
   assert.match(source, /name: 'conversation\.input\.dock'/, '选择器必须注册到聊天框上方的 dock');
   assert.doesNotMatch(source, /conversation\.(?:input\.left|composer\.dock|hero\.options)/, '动态报告不再放在聊天框里或下方');
   assert.match(source, /id: 'ai-dashboard-dynamic-report'/);
-  assert.match(source, /<DynamicReportControl \{\.\.\.props\} \/>/);
+  assert.match(source, /<DynamicReportControl \{\.\.\.props\} syncReportStyleTargets=\{getSharedReportStyleTargets\} \/>/);
+  assert.match(source, /occupied\(DASHBOARD_HTML_REPORT_SLOT\)/, '必须按 HTML 报告共享槽位判断是否同步样式');
+  assert.match(source, /occupied\(DASHBOARD_VISUAL_REPORT_SLOT\)/, '必须按视觉报告共享槽位判断是否同步样式');
   assert.doesNotMatch(source, /ai-dashboard-knowledge-base|ai-dashboard-report-style/);
   assert.doesNotMatch(source, /function ReportStyleSelect|function KnowledgeBaseSelect/);
   assert.match(report, /export function DynamicReportControl/);
@@ -223,6 +240,10 @@ test('聊天框动态报告入口：合并知识库与报告样式，点开后�
   assert.match(report, /role="menuitemradio"/);
   assert.match(report, /REPORT_STYLES\.map/);
   assert.match(report, /\/api\/ai-dashboard\/style/);
+  assert.match(report, /\/api\/ai-html-dashboard\/style/, '共存时看板菜单选择样式必须同步给 html-report Host');
+  assert.match(report, /\/api\/ai-visual-data-report\/style/, '共存时看板菜单选择样式必须同步给 visual-report Host');
+  assert.match(report, /syncReportStyleTargets\?\.\(\)/, '样式同步必须受共享槽位判断保护');
+  assert.match(report, /targets\.visualReport/, '必须按视觉报告共享槽位控制样式同步');
   assert.match(report, /\/api\/ai-dashboard\/knowledge-base/);
   assert.match(report, /getCachedSemanticRepos\(\)/);
   assert.match(report, /cacheSemanticRepos\(list/);
@@ -288,6 +309,7 @@ test('插件详情页界面入口设置：可关闭左侧边栏与聊天输入�
   assert.match(source, /function syncOptionalSlot/);
   assert.match(source, /getDashboardUiSettings\(\)\.sidebarSemantic/);
   assert.match(source, /getDashboardUiSettings\(\)\.sidebarDynamic/);
+  assert.equal(source.includes('sidebarWorkbench'), false);
   assert.match(source, /getDashboardUiSettings\(\)\.composerDynamicReport/);
   assert.match(source, /subscribeDashboardUiSettings\(sync\)/);
   assert.match(source, /DASHBOARD_UI_SETTINGS_KEY/);
@@ -300,6 +322,7 @@ test('会话内产物链接：插件客户端只捕获 domery.ai 会话链接并
   assert.ok((source.match(/data-ai-dashboard-external=""/g) ?? []).length >= 6);
   assert.match(source, /requestArtifactEntry\(deepLink\.artifact\)/);
   assert.match(source, /layout\.selectPanel\(DYNAMIC_PANEL_ID\)/);
+  assert.match(source, /subscribeArtifactEntryRequests\(\(\) => setSource\('dynamic'\)\)/);
   assert.match(source, /document\.addEventListener\('click', onClick, true\)/);
   assert.match(source, /document\.removeEventListener\('click', onClick, true\)/);
   assert.match(source, /clearArtifactEntryRequest\(pendingArtifact\.token\)/);
@@ -450,14 +473,15 @@ test('数据资产管理界面：四个页签、双语 CRUD 文案与 Skills 路
   const client = readFileSync(join(root, 'src/client/index.tsx'), 'utf8')
     + readFileSync(join(root, 'src/client/skills-panel.tsx'), 'utf8');
   assert.match(client, /function SemanticAssetsPage/);
-  assert.match(client, /function DynamicDashboardPage/);
+  assert.match(client, /function DashboardArtifactsPage/);
   assert.match(client, /<PlatformAccountBar/);
   assert.match(client, /<SkillsPanel/);
   assert.match(client, /id: 'repos', labelKey: 'tabRepos'/);
   assert.match(client, /id: 'connections', labelKey: 'tabConnections'/);
   assert.match(client, /id: 'knowledge', labelKey: 'tabKnowledge'/);
   assert.match(client, /role="tablist"/);
-  assert.match(client, /role="tab"[\s\S]*?aria-selected=\{isActive\}/);
+  assert.match(client, /aria-selected=\{source === item\.id\}/, '看板来源页签必须可切换');
+  assert.match(client, /aria-selected=\{isActive\}/, '数据语义库内部三个页签必须保留');
   assert.match(client, /repo\.repoType !== 'install'/, '数据广场语义库应隐藏编辑/删除');
   assert.match(client, /knowledgeDetail\.fields\.map/, '知识项详情应展示字段信息');
   assert.match(client, /builtParams\[field\.key\] = value;/, '连接参数必须保留非 INT 字符串字段');

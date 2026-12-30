@@ -9,6 +9,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DomeryApiError, makeDomeryApi, type DomeryResult } from './api.ts';
 import type { DomeryConfig } from './config.ts';
+import { readBestToken } from './token-store.ts';
 import {
   asRecord,
   asString,
@@ -47,11 +48,7 @@ function expandHome(path: string): string {
 }
 
 async function readToken(config: DomeryConfig): Promise<string> {
-  try {
-    return (await readFile(expandHome(config.tokenFile), 'utf8')).trim();
-  } catch {
-    return '';
-  }
+  return readBestToken(config);
 }
 
 function sameOrigin(request: Request): boolean {

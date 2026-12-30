@@ -1198,6 +1198,12 @@ function DomeryLoginPrompt({
 
 const SEMANTIC_PANEL_ID = 'ai-dashboard-semantic';
 const DYNAMIC_PANEL_ID = 'ai-dashboard-dynamic';
+/** `dsh-ai-html-report` 把 HTML 报告产物页贡献到「看板」面板的这个子槽位。 */
+const DASHBOARD_HTML_REPORT_SLOT = 'ai-dashboard.dashboards.html-report';
+/** `dsh-ai-visual-data-report` 把报告产物页贡献到「看板」面板的这个子槽位。 */
+const DASHBOARD_VISUAL_REPORT_SLOT = 'ai-dashboard.dashboards.visual-report';
+/** 声明共享聊天框样式能力；没有此槽位的旧版 dashboard 不会与 html-report 共用样式。 */
+const DASHBOARD_SHARED_STYLE_SLOT = 'ai-dashboard.dashboards.shared-style';
 
 type StoredArtifact = {
   conversationId: string;
@@ -1211,12 +1217,22 @@ type StoredArtifact = {
 type MainPanelProps = {
   t: Translate;
   usePanelInfo?: <T>(selector: (info: { activePanelId: string | null }) => T) => T;
+  renderSlot?: (
+    name: typeof DASHBOARD_HTML_REPORT_SLOT | typeof DASHBOARD_VISUAL_REPORT_SLOT,
+    owner: { active: boolean },
+    options?: { fallback?: ReactNode },
+  ) => ReactNode;
 };
 
 type MainPanelSlots = {
   inject(name: string, callback: () => () => void): () => void;
   register(
-    options: { name: string; key: string; locale: string },
+    options: {
+      name: string;
+      key: string;
+      locale: string;
+      children?: Record<string, { kind: 'single'; scope: 'root' }>;
+    },
     component: (props: MainPanelProps) => ReactNode,
   ): () => void;
 };
@@ -1547,6 +1563,14 @@ function dashboardTabStyle(isActive: boolean): CSSProperties {
   };
 }
 
+type DashboardSource = 'dynamic' | 'visual-report' | 'html-report';
+
+const DASHBOARD_SOURCE_TABS: { id: DashboardSource; labelKey: string }[] = [
+  { id: 'dynamic', labelKey: 'sourceTabDynamic' },
+  { id: 'visual-report', labelKey: 'sourceTabVisualReport' },
+  { id: 'html-report', labelKey: 'sourceTabHtmlReports' },
+];
+
 /** 左侧「数据语义库」主面板：语义库 / 数据连接 / 知识项。 */
 function SemanticAssetsPage({
   t,
@@ -1605,13 +1629,36 @@ function SemanticAssetsPage({
   );
 }
 
-/** 左侧「动态看板」主面板：动态 HTML 看板产物列表与预览。 */
-function DynamicDashboardPage({
+function SourceUnavailable({ t, messageKey }: { t: Translate; messageKey: string }) {
+  return (
+    <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '24px 32px' }}>
+      <div style={{ ...card, maxWidth: 760 }}>
+        <div style={muted}>{t(messageKey)}</div>
+      </div>
+    </div>
+  );
+}
+
+/** 左侧「看板」主面板：动态看板来源，以及与其它报告插件共用的来源。 */
+function DashboardArtifactsPage({
   t,
   usePanelInfo,
+  renderSlot,
   getLocaleId,
 }: MainPanelProps & { getLocaleId?: () => string | undefined }) {
   const active = usePanelInfo ? usePanelInfo((info) => info.activePanelId === DYNAMIC_PANEL_ID) : true;
+  const [source, setSource] = useState<DashboardSource>('dynamic');
+  useEffect(() => subscribeArtifactEntryRequests(() => setSource('dynamic')), []);
+  const dynamicActive = active && source === 'dynamic';
+  const visualReportActive = active && source === 'visual-report';
+  const htmlReportActive = active && source === 'html-report';
+  const panelStyle = (visible: boolean): CSSProperties => ({
+    height: '100%',
+    minHeight: 0,
+    flexDirection: 'column',
+    overflow: 'hidden',
+    display: visible ? 'flex' : 'none',
+  });
   return (
     <div style={{
       boxSizing: 'border-box',
@@ -1622,8 +1669,54 @@ function DynamicDashboardPage({
       color: 'var(--dsw-alias-label-primary, #1f2329)',
     }}>
       <PlatformAccountBar t={t} {...(getLocaleId ? { getLocaleId } : {})} />
+      <div
+        role="tablist"
+        aria-label={t('dashboardSourceTabsAria')}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 2,
+          padding: '0 20px',
+          borderBottom: '1px solid var(--dsw-alias-border-l1)',
+          overflowX: 'auto',
+          flex: 'none',
+        }}
+      >
+        {DASHBOARD_SOURCE_TABS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={source === item.id}
+            style={dashboardTabStyle(source === item.id)}
+            onClick={() => setSource(item.id)}
+          >
+            {t(item.labelKey)}
+          </button>
+        ))}
+      </div>
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        <ArtifactsPage t={t} active={active} />
+        <div role="tabpanel" aria-label={t('sourceTabDynamic')} aria-hidden={!dynamicActive} style={panelStyle(source === 'dynamic')}>
+          <ArtifactsPage t={t} active={dynamicActive} />
+        </div>
+        <div role="tabpanel" aria-label={t('sourceTabVisualReport')} aria-hidden={!visualReportActive} style={panelStyle(source === 'visual-report')}>
+          {renderSlot
+            ? renderSlot(
+              DASHBOARD_VISUAL_REPORT_SLOT,
+              { active: visualReportActive },
+              { fallback: <SourceUnavailable t={t} messageKey="visualReportUnavailable" /> },
+            )
+            : <SourceUnavailable t={t} messageKey="visualReportUnavailable" />}
+        </div>
+        <div role="tabpanel" aria-label={t('sourceTabHtmlReports')} aria-hidden={!htmlReportActive} style={panelStyle(source === 'html-report')}>
+          {renderSlot
+            ? renderSlot(
+              DASHBOARD_HTML_REPORT_SLOT,
+              { active: htmlReportActive },
+              { fallback: <SourceUnavailable t={t} messageKey="htmlReportUnavailable" /> },
+            )
+            : <SourceUnavailable t={t} messageKey="htmlReportUnavailable" />}
+        </div>
       </div>
     </div>
   );
@@ -1867,6 +1960,23 @@ export function apply(ctx: ClientContext): void {
 
   // 放在聊天框上方的「动态看板」入口：点开后配置知识库与报告样式。
   const composerInputSlots = ctx.slots as unknown as ComposerInputSlots;
+  const getSharedReportStyleTargets = (): { htmlReport?: boolean; visualReport?: boolean } => {
+    try {
+      const slots = ctx.slots as unknown as {
+        entries?: (name: string) => readonly unknown[];
+      };
+      const occupied = (name: string): boolean => {
+        const entries = slots.entries?.(name);
+        return Array.isArray(entries) && entries.length > 0;
+      };
+      return {
+        htmlReport: occupied(DASHBOARD_HTML_REPORT_SLOT),
+        visualReport: occupied(DASHBOARD_VISUAL_REPORT_SLOT),
+      };
+    } catch {
+      return {};
+    }
+  };
   const injectComposerInput = (callback: () => () => void) =>
     composerInputSlots.inject('conversation.input.dock', callback);
   syncOptionalSlot(
@@ -1879,11 +1989,12 @@ export function apply(ctx: ClientContext): void {
         order: 19,
         locale: LOCALE_NAMESPACE,
       },
-      (props) => <DynamicReportControl {...props} />,
+      (props) => <DynamicReportControl {...props} syncReportStyleTargets={getSharedReportStyleTargets} />,
     ),
   );
 
-  // 左侧两个入口：数据语义库（语义库 / 数据连接 / 知识项）与动态看板（产物列表与预览）。
+  // 左侧保留「数据语义库」「看板」两个入口。HTML 报告 / 视觉报告来源由其它插件
+  // 贡献到「看板」面板的子槽位；未启用时，「看板」仍保留自己的动态看板来源。
   const mainSlots = ctx.slots as unknown as MainPanelSlots;
   mainSlots.inject('main', () => mainSlots.register(
     { name: 'main', key: SEMANTIC_PANEL_ID, locale: LOCALE_NAMESPACE },
@@ -1901,8 +2012,17 @@ export function apply(ctx: ClientContext): void {
     />,
   ));
   mainSlots.inject('main', () => mainSlots.register(
-    { name: 'main', key: DYNAMIC_PANEL_ID, locale: LOCALE_NAMESPACE },
-    (props: MainPanelProps) => <DynamicDashboardPage
+    {
+      name: 'main',
+      key: DYNAMIC_PANEL_ID,
+      locale: LOCALE_NAMESPACE,
+      children: {
+        [DASHBOARD_HTML_REPORT_SLOT]: { kind: 'single', scope: 'root' },
+        [DASHBOARD_VISUAL_REPORT_SLOT]: { kind: 'single', scope: 'root' },
+        [DASHBOARD_SHARED_STYLE_SLOT]: { kind: 'single', scope: 'root' },
+      },
+    },
+    (props: MainPanelProps) => <DashboardArtifactsPage
       {...props}
       getLocaleId={() => {
         try {

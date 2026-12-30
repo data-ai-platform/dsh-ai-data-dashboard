@@ -22,6 +22,12 @@ export const Config = z.object({
   tokenPageUrl: z.string().default(TOKEN_PAGE_URL),
   platformUrlPrefix: z.string().default(PLATFORM_URL_PREFIX),
   tokenFile: z.string().default('~/.dsh/ai-dashboard/token'),
+  // 所有 AI 报告类插件共用的 Axirow token；登录任意一个就会同步给其它插件。
+  sharedTokenFile: z.string().default('~/.dsh/ai-shared/token'),
+  tokenFallbackFiles: z.array(z.string()).default([
+    '~/.dsh/ai-html-dashboard/token',
+    '~/.dsh/ai-visual-data-report/token',
+  ]),
   pollIntervalMs: z.number().default(5000),
   // 一次 html_dashboard_poll 最长等待 30 分钟；HTML 生成在高峰期可能超过 10 分钟。
   maxWaitMs: z.number().default(1800000),
@@ -42,6 +48,8 @@ export interface DomeryConfig {
   tokenPageUrl: string;
   platformUrlPrefix: string;
   tokenFile: string;
+  sharedTokenFile?: string;
+  tokenFallbackFiles?: string[];
   pollIntervalMs: number;
   maxWaitMs: number;
   requestTimeoutMs: number;

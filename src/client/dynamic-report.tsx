@@ -39,6 +39,8 @@ export type DynamicReportControlProps = {
   t: Translate;
   sessionId?: string;
   useDocumentPortal?: () => ComponentType<{ children?: ReactNode }>;
+  /** 与其它报告插件共存时，把同一份样式选择同步给它们的 Host。 */
+  syncReportStyleTargets?: () => { htmlReport?: boolean; visualReport?: boolean };
 };
 
 type DynamicReportPane = 'root' | 'knowledge' | 'style';
@@ -98,9 +100,9 @@ function readStoredRepoIds(storageKey: string): string[] {
   }
 }
 
-async function reportStyleToHost(style: string): Promise<void> {
+async function postReportStyle(path: string, style: string): Promise<void> {
   try {
-    await fetchWithRetry('/api/ai-dashboard/style', {
+    await fetchWithRetry(path, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ style }),
@@ -108,6 +110,25 @@ async function reportStyleToHost(style: string): Promise<void> {
   } catch {
     // 上报失败不影响界面；下一次选择会重试。
   }
+}
+
+async function reportStyleToHost(
+  style: string,
+  syncReportStyleTargets?: () => { htmlReport?: boolean; visualReport?: boolean },
+): Promise<void> {
+  const requests = [postReportStyle('/api/ai-dashboard/style', style)];
+  try {
+    const targets = syncReportStyleTargets?.() ?? {};
+    if (targets.htmlReport) {
+      requests.push(postReportStyle('/api/ai-html-dashboard/style', style));
+    }
+    if (targets.visualReport) {
+      requests.push(postReportStyle('/api/ai-visual-data-report/style', style));
+    }
+  } catch {
+    // 读共享槽位失败时仍保留本插件的样式上报。
+  }
+  await Promise.all(requests);
 }
 
 /**
@@ -118,6 +139,7 @@ export function DynamicReportControl({
   t,
   sessionId,
   useDocumentPortal,
+  syncReportStyleTargets,
 }: DynamicReportControlProps) {
   const sid = sessionId?.trim() || 'default';
   const storageKey = `${KNOWLEDGE_BASE_STORAGE_PREFIX}${sid}`;
@@ -154,8 +176,8 @@ export function DynamicReportControl({
   }, [entryToken]);
 
   useEffect(() => {
-    void reportStyleToHost(style);
-  }, [style]);
+    void reportStyleToHost(style, syncReportStyleTargets);
+  }, [style, syncReportStyleTargets]);
 
   useEffect(() => {
     const reloadIfStale = () => {

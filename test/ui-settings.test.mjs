@@ -39,6 +39,11 @@ test('界面入口设置：缺省全部显示，缺失或损坏字段回落到�
     normalizeDashboardUiSettings({ composerKnowledgeBase: false, composerReportStyle: true }),
     { ...DEFAULT_DASHBOARD_UI_SETTINGS, composerDynamicReport: false },
   );
+  // 临时使用过的单一 sidebarWorkbench 开关：作为两个入口开关的缺省值。
+  assert.deepEqual(
+    normalizeDashboardUiSettings({ sidebarWorkbench: false }),
+    { ...DEFAULT_DASHBOARD_UI_SETTINGS, sidebarSemantic: false, sidebarDynamic: false },
+  );
 });
 
 test('界面入口设置：变化即时通知并持久化到当前浏览器', () => {

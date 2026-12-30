@@ -6,6 +6,7 @@ import { DomeryApiError, makeDomeryApi } from './api.ts';
 import { artifactsFileFor, extractHtmlTitle, fallbackArtifactTitle, recordArtifact } from './artifacts-store.ts';
 import { fetchWithRetry } from './fetch-retry.ts';
 import { normalizeReportStyle, reportStyleLabel, reportStylePlatformName } from './styles.ts';
+import { readBestToken } from './token-store.ts';
 import type { DomeryConfig } from './config.ts';
 import {
   createDomeryOAuth,
@@ -68,11 +69,7 @@ function expandHome(path: string): string {
 }
 
 export async function readToken(config: DomeryConfig): Promise<string> {
-  try {
-    return (await readFile(expandHome(config.tokenFile), 'utf8')).trim();
-  } catch {
-    return '';
-  }
+  return readBestToken(config);
 }
 
 export function noToken(config: DomeryConfig): ToolValue {
