@@ -270,7 +270,7 @@
     "kbClearSelection": "Clear selection",
     "kbNoLibrary": "No data semantic libraries",
     "uiSettingsTitle": "Interface entries",
-    "uiSettingsHint": "Hide the entries this plugin adds to the left sidebar and chat composer. Changes apply immediately and are saved in this browser.",
+    "uiSettingsHint": "Unpin the entries this plugin adds to the left sidebar and chat composer. This does not disable the plugin; changes apply immediately and are saved in this browser.",
     "uiSettingSidebarSemantic": "Show “Data Semantics” in the left sidebar",
     "uiSettingSidebarDynamic": "Show “Dashboards” in the left sidebar",
     "uiSettingComposerDynamicReport": "Show the “Dashboard” entry above the chat box",

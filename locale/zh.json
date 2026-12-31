@@ -270,7 +270,7 @@
     "kbClearSelection": "清空选择",
     "kbNoLibrary": "暂无数据语义库",
     "uiSettingsTitle": "界面入口",
-    "uiSettingsHint": "可按需隐藏本插件在左侧边栏和聊天输入框中添加的入口；修改立即生效，并保存在当前浏览器。",
+    "uiSettingsHint": "可按需取消固定本插件在左侧边栏和聊天输入框中添加的入口；不会停用插件，修改立即生效并保存在当前浏览器。",
     "uiSettingSidebarSemantic": "左侧边栏显示「数据语义库」入口",
     "uiSettingSidebarDynamic": "左侧边栏显示「看板」入口",
     "uiSettingComposerDynamicReport": "聊天框上方显示「看板」入口",
