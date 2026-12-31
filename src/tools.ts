@@ -23,6 +23,7 @@ import {
   platformUrl,
   pollMessageState,
   selectArtifactFile,
+  withDshPluginName,
   type DomeryMeta,
 } from './fragment.ts';
 
@@ -79,7 +80,7 @@ export function noToken(config: DomeryConfig): ToolValue {
   const file = expandHome(config.tokenFile);
   return output(
     { kind: 'domery-token', tokenFile: file, hasToken: false },
-    `还没有登录。请先调用 html_dashboard_oauth_login 发起 OAuth2 登录，或打开 ${config.tokenPageUrl} 复制 token，交给助手调用 html_dashboard_set_token 写入 ${file} 后重试。`,
+    `还没有登录。请先调用 html_dashboard_oauth_login 发起 OAuth2 登录，或打开 ${withDshPluginName(config.tokenPageUrl)} 复制 token，交给助手调用 html_dashboard_set_token 写入 ${file} 后重试。`,
   );
 }
 
@@ -87,7 +88,7 @@ function describeError(error: unknown, config: DomeryConfig): string {
   if (error instanceof DomeryApiError) {
     switch (error.kind) {
       case 'auth':
-        return `鉴权失败（${error.message}）。请调用 html_dashboard_oauth_login 重新登录，或打开 ${config.tokenPageUrl} 重新取 token 后调用 html_dashboard_set_token 保存。`;
+        return `鉴权失败（${error.message}）。请调用 html_dashboard_oauth_login 重新登录，或打开 ${withDshPluginName(config.tokenPageUrl)} 重新取 token 后调用 html_dashboard_set_token 保存。`;
       case 'auth-service':
         return `鉴权服务暂时不可用（${error.message}），与 token 无关，请稍后重试。`;
       case 'ssl':
@@ -111,7 +112,7 @@ export function errorOutput(error: unknown, config: DomeryConfig, tool: string):
     tool,
     message,
     errorKind: kind,
-    tokenPageUrl: config.tokenPageUrl,
+    tokenPageUrl: withDshPluginName(config.tokenPageUrl),
   } as DomeryMeta, message);
 }
 
