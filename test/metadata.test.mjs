@@ -13,7 +13,7 @@ function readJson(path) {
 test('插件包名为 dsh-ai-data-dashboard，并与 patch 和客户端模块 ID 一致', () => {
   const manifest = readJson('package.json');
   assert.equal(manifest.name, 'dsh-ai-data-dashboard');
-  assert.equal(manifest.version, '1.3.17');
+  assert.equal(manifest.version, '1.3.18');
   const lock = readJson('package-lock.json');
   assert.equal(lock.name, 'dsh-ai-data-dashboard');
   assert.equal(lock.packages[''].name, 'dsh-ai-data-dashboard');

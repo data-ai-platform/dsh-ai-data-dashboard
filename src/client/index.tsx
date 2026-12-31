@@ -1,5 +1,8 @@
+import { createPluginUpdates, updateLocale } from '@data-ai-platform/dsh-plugin-sdk/client';
+import { version } from '../../package.json';
+import history from '../../release-notes.json';
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client';
+import type { Context } from '@deepseek-ai/cordis';
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client';
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client';
 import {
@@ -39,6 +42,13 @@ import {
 } from './skills-panel.tsx';
 import zhLocale from '../../locale/zh.json';
 import enLocale from '../../locale/en.json';
+
+declare const __AXIROW_ICON__: string;
+type ClientContext = Context & { slots: unknown };
+const { registerHome, startUpdates, Preferences, Version, usePluginView } = createPluginUpdates({
+  name: 'dsh-ai-data-dashboard', version, history, label: 'AI Data Dashboard',
+  icon: __AXIROW_ICON__,
+});
 
 export const name = 'ai-dashboard';
 export const inject = ['slots', 'sidebarRight', 'sidebarRightTabs', 'locale', 'uiWorkspace'];
@@ -587,7 +597,7 @@ function artifactsOfTurn(
 }
 
 /** 回答结束后汇总本轮生成的产物：预览 + 去Axirow，不受工作步骤折叠影响。 */
-function ArtifactsTurnTail({ turn, useChat, openPreview, t }: ArtifactsTailProps) {
+function ArtifactsTurnTail({ turn, useChat, openPreview, t, lang }: ArtifactsTailProps & { lang: string }) {
   const items = useChat((snapshot) => artifactsOfTurn(snapshot, turn.turn));
   if (items.length === 0) return null;
   return <Shell title={t('titleArtifacts', { total: items.length })}>
@@ -610,6 +620,7 @@ function ArtifactsTurnTail({ turn, useChat, openPreview, t }: ArtifactsTailProps
           <a data-ai-dashboard-external="" style={link} href={meta.platformUrl} target="_blank" rel="noreferrer">{t('artifactOpenInPlatform')}</a>}
       </div>
     </div>)}
+    <Version t={{ lang }} />
   </Shell>;
 }
 
@@ -639,6 +650,29 @@ type ArtifactSqlMessage = {
  * 注入的桥会把 execute_dashboard_sql 请求 postMessage 到这里，由宿主页面同源转发，
  * 再把 JSON 响应回传给 iframe。
  */
+// DSH caches inactive tabs under hidden ancestors instead of unmounting them.
+// Mount the SDK guard only while this preview occupies space.
+function PreviewGuard() {
+  usePluginView(true);
+  return null;
+}
+
+function usePreviewVisible(element: HTMLElement | null) {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!element) {
+      setVisible(false);
+      return;
+    }
+    const measure = () => setVisible(element.clientWidth > 0 && element.clientHeight > 0);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return visible;
+}
+
 function ArtifactPreviewFrame({
   src,
   title,
@@ -648,11 +682,11 @@ function ArtifactPreviewFrame({
   title: string;
   style: CSSProperties;
 }) {
-  const frameRef = useRef<HTMLIFrameElement>(null);
+  const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
+  const visible = usePreviewVisible(frame);
 
   useEffect(() => {
     async function handleMessage(event: MessageEvent) {
-      const frame = frameRef.current;
       if (!frame || event.source !== frame.contentWindow) return;
       const data = event.data as ArtifactSqlMessage | null;
       if (!data
@@ -692,16 +726,16 @@ function ArtifactPreviewFrame({
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, []);
+  }, [frame]);
 
-  return <iframe
-    ref={frameRef}
+  return <><iframe
+    ref={setFrame}
     title={title}
     src={src}
     sandbox="allow-scripts allow-popups allow-forms"
     referrerPolicy="no-referrer"
     style={style}
-  />;
+  />{visible && <PreviewGuard />}</>;
 }
 
 function ArtifactTabBody({ useTabInfo, t }: SidebarTabProps) {
@@ -1904,6 +1938,8 @@ function openPluginLogin(ctx: ClientContext): void {
 }
 
 export function apply(ctx: ClientContext): void {
+  registerHome(ctx);
+  ctx.effect(startUpdates, name + '.updates');
   const sidebarRight = (ctx as unknown as { sidebarRight: SidebarRightService }).sidebarRight;
   const sidebarRightTabs = (ctx as unknown as { sidebarRightTabs: SidebarRightTabsService }).sidebarRightTabs;
   const locale = (ctx as unknown as { locale: LocaleService }).locale;
@@ -1913,6 +1949,7 @@ export function apply(ctx: ClientContext): void {
     'ai-dashboard.locale',
   );
   const boundT = locale.bind(LOCALE_NAMESPACE);
+  const language = () => updateLocale(locale.getSnapshot?.()?.active ?? locale.getLocale().active);
 
   // 把当前界面语言上报给 Host，工具描述和追加到结论里的指令会跟着切换。
   const reportLocale = (): void => {
@@ -2065,7 +2102,7 @@ export function apply(ctx: ClientContext): void {
       id: 'ai-dashboard/artifacts',
       locale: LOCALE_NAMESPACE,
     },
-    (props: TurnTailProps) => <ArtifactsTurnTail {...props} openPreview={openPreview} />,
+    (props: TurnTailProps) => <ArtifactsTurnTail {...props} openPreview={openPreview} lang={language()} />,
   ));
 
   ctx.effect(() => sidebarRightTabs.register({
@@ -2213,6 +2250,7 @@ export function apply(ctx: ClientContext): void {
           }}
         />
         <DashboardInterfaceSettings t={props.t} />
+        <Preferences t={{ lang: language() }} />
       </div>
     ),
   ));
