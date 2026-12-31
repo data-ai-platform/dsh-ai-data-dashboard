@@ -1241,6 +1241,16 @@ function artifactTypeLabelKey(type: ArtifactType): string {
   }
 }
 
+/** 旧记录缺少 artifactType 时按文件扩展名兜底判断产物类型。 */
+function artifactTypeFromName(fileName: string): ArtifactType {
+  const base = fileName.trim().replace(/[?#].*$/u, '').split(/[\\/]/u).pop()?.toLowerCase() ?? '';
+  if (base.endsWith('.pptx') || base.endsWith('.ppt')) return 'ppt';
+  if (['.png', '.jpg', '.jpeg', '.webp', '.svg'].some((extension) => base.endsWith(extension))) {
+    return 'illustration';
+  }
+  return 'html';
+}
+
 function artifactPreviewHtmlSrc(item: StoredArtifact): string {
   return `${ARTIFACT_API_BASES[item.source]}/artifact/html`
     + `?conversationId=${encodeURIComponent(item.conversationId)}`
@@ -1254,10 +1264,12 @@ function artifactFromStored(value: unknown, source: ArtifactSource): StoredArtif
   const fileName = typeof item.fileName === 'string' ? item.fileName.trim() : '';
   if (!conversationId || !fileName) return undefined;
   const rawType = typeof item.artifactType === 'string' ? item.artifactType.trim() : '';
-  const artifactType: ArtifactType = source === 'visual-report'
-    && (rawType === 'ppt' || rawType === 'illustration')
-    ? rawType
-    : 'html';
+  let artifactType: ArtifactType = 'html';
+  if (source === 'visual-report') {
+    artifactType = rawType === 'ppt' || rawType === 'html' || rawType === 'illustration'
+      ? rawType
+      : artifactTypeFromName(fileName);
+  }
   return {
     source,
     artifactType,
