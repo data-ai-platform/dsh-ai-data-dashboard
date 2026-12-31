@@ -138,7 +138,7 @@ test('国际化字典：zh / en 键一致且登录状态、卡片文案齐全', 
     'titleRepos', 'titleAskNew', 'titleAskFollowup', 'titleFiles', 'titleUpload', 'titleDatasource',
     'groupUser', 'groupShared', 'groupMarket', 'toolListRepos', 'toolAsk', 'toolMakePpt',
     'toolMakeIllustrationReport', 'toolWorkspaceFiles', 'toolUpload', 'toolDatasource',
-    'artifactTypePpt', 'artifactTypeIllustration', 'viewKnowledgeBase',
+    'viewKnowledgeBase',
   ]) {
     assert.equal(removed in zh, false, `中文词典不应再包含 ${removed}`);
     assert.equal(removed in en, false, `英文词典不应再包含 ${removed}`);
@@ -181,20 +181,20 @@ test('客户端只注册 HTML 生成相关工具视图，不再有知识库列�
   assert.match(source, /\[DASHBOARD_HTML_REPORT_SLOT\]: \{ kind: 'single', scope: 'root' \}/, '看板面板必须声明 HTML 报告子槽位');
   assert.match(source, /\[DASHBOARD_VISUAL_REPORT_SLOT\]: \{ kind: 'single', scope: 'root' \}/, '看板面板必须声明视觉报告产物子槽位');
   assert.match(source, /\[DASHBOARD_SHARED_STYLE_SLOT\]: \{ kind: 'single', scope: 'root' \}/, '看板面板必须声明共享样式能力槽位');
-  assert.match(source, /renderSlot\([\s\S]*?DASHBOARD_HTML_REPORT_SLOT/, '看板面板必须渲染 HTML 报告子槽位');
-  assert.match(source, /renderSlot\([\s\S]*?DASHBOARD_VISUAL_REPORT_SLOT/, '看板面板必须渲染视觉报告产物子槽位');
+  assert.match(source, /ARTIFACT_API_BASES[\s\S]*?html-report[\s\S]*?visual-report/, '看板产物必须聚合三个报告来源');
+  assert.match(source, /const ARTIFACT_TYPE_TABS[^=]*= \[[\s\S]*?'ppt'[\s\S]*?'html'[\s\S]*?'illustration'/, '看板页签必须按产物类型分类');
   assert.match(source, /function ArtifactsPanelIcon[\s\S]*?<svg[\s\S]*?<\/svg>/, '看板入口必须有图标');
   assert.match(source, /function SemanticPanelIcon[\s\S]*?<svg[\s\S]*?<\/svg>/, '数据语义库入口必须有图标');
 });
 
-test('国际化字典包含两个侧边栏入口与看板来源页签的文案', () => {
+test('国际化字典包含两个侧边栏入口与产物类型页签的文案', () => {
   for (const locale of ['zh', 'en']) {
     const messages = readJson(`locale/${locale}.json`).messages;
     for (const key of [
-      'semanticPanelLabel', 'dynamicPanelLabel', 'dashboardSourceTabsAria', 'sourceTabDynamic', 'sourceTabVisualReport', 'sourceTabHtmlReports',
-      'visualReportUnavailable', 'htmlReportUnavailable', 'artifactsPageTitle', 'artifactsPageHint', 'artifactsRefresh',
-      'artifactsLoading', 'artifactsEmpty', 'artifactsLoadError', 'artifactsRemove', 'artifactsCount',
-      'artifactsTabOverview',
+      'semanticPanelLabel', 'dynamicPanelLabel', 'artifactTypeTabsAria', 'artifactTypePpt', 'artifactTypeHtml', 'artifactTypeIllustration',
+      'artifactsPageTitle', 'artifactsPageHint', 'artifactsRefresh', 'artifactsLoading', 'artifactsEmpty',
+      'artifactsEmptyForType', 'artifactsLoadError', 'artifactsRemove', 'artifactsCount', 'artifactsTabOverview',
+      'previewLoading', 'previewUnavailable', 'previewSlidesFailed', 'previewSlideAlt',
     ]) {
       assert.equal(typeof messages[key], 'string', `${locale}.${key}`);
       assert.ok(messages[key].length > 0, `${locale}.${key}`);
@@ -203,9 +203,10 @@ test('国际化字典包含两个侧边栏入口与看板来源页签的文案',
   const zh = readJson('locale/zh.json').messages;
   assert.equal(zh.semanticPanelLabel, '数据语义库');
   assert.equal(zh.dynamicPanelLabel, '看板');
-  assert.equal(zh.sourceTabDynamic, '动态看板');
-  assert.equal(zh.sourceTabVisualReport, '报告产物');
-  assert.equal(zh.sourceTabHtmlReports, 'HTML 报告');
+  assert.equal(zh.artifactTypePpt, 'PPT');
+  assert.equal(zh.artifactTypeHtml, 'HTML');
+  assert.equal(zh.artifactTypeIllustration, '插画报告');
+  assert.equal(zh.artifactsPageTitle, '报告产物');
   assert.equal(zh.workbenchPanelLabel, undefined);
   assert.equal(zh.artifactsTabOverview, '总览');
   // 左侧面板顶部是「总览 + 每个产物一个 tab」，点开 tab / 预览都在面板内就地加载 iframe，不切换主面板。
@@ -217,6 +218,9 @@ test('国际化字典包含两个侧边栏入口与看板来源页签的文案',
   assert.match(source, /setActiveTab\(artifactTabKey\(item\)\)/, '每个产物应有自己的 tab，点击直接预览');
   assert.match(source, /artifactTitle\(item\)/, '产物 tab 应使用可读报告名');
   assert.match(source, /<iframe/, '当前产物 tab 内应直接渲染 HTML iframe');
+  assert.match(source, /ARTIFACT_TYPE_TABS\.map/, '看板页签必须按产物类型渲染');
+  assert.match(source, /fetchSourceArtifacts/, '产物列表需聚合各来源接口');
+  assert.equal(source.includes('DASHBOARD_SOURCE_TABS'), false, '看板不再按插件来源分 tab');
 });
 
 test('聊天框动态报告入口：合并知识库与报告样式，点开后像模型选择一样配置', () => {
@@ -322,7 +326,8 @@ test('会话内产物链接：插件客户端只捕获 axirow.ai 会话链接并
   assert.ok((source.match(/data-ai-dashboard-external=""/g) ?? []).length >= 6);
   assert.match(source, /requestArtifactEntry\(deepLink\.artifact\)/);
   assert.match(source, /layout\.selectPanel\(DYNAMIC_PANEL_ID\)/);
-  assert.match(source, /subscribeArtifactEntryRequests\(\(\) => setSource\('dynamic'\)\)/);
+  assert.match(source, /setArtifactType\(match\.artifactType\)/, '深链命中产物后应切换到对应产物类型');
+  assert.match(source, /setActiveTab\(artifactTabKey\(match\)\)/, '深链命中产物后应选中对应产物');
   assert.match(source, /document\.addEventListener\('click', onClick, true\)/);
   assert.match(source, /document\.removeEventListener\('click', onClick, true\)/);
   assert.match(source, /clearArtifactEntryRequest\(pendingArtifact\.token\)/);
@@ -480,7 +485,7 @@ test('数据资产管理界面：四个页签、双语 CRUD 文案与 Skills 路
   assert.match(client, /id: 'connections', labelKey: 'tabConnections'/);
   assert.match(client, /id: 'knowledge', labelKey: 'tabKnowledge'/);
   assert.match(client, /role="tablist"/);
-  assert.match(client, /aria-selected=\{source === item\.id\}/, '看板来源页签必须可切换');
+  assert.match(client, /aria-selected=\{artifactType === tab\.id\}/, '产物类型页签必须可切换');
   assert.match(client, /aria-selected=\{isActive\}/, '数据语义库内部三个页签必须保留');
   assert.match(client, /repo\.repoType !== 'install'/, '数据广场语义库应隐藏编辑/删除');
   assert.match(client, /knowledgeDetail\.fields\.map/, '知识项详情应展示字段信息');

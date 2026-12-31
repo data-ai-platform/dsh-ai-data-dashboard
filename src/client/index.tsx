@@ -1205,7 +1205,12 @@ const DASHBOARD_VISUAL_REPORT_SLOT = 'ai-dashboard.dashboards.visual-report';
 /** 声明共享聊天框样式能力；没有此槽位的旧版 dashboard 不会与 html-report 共用样式。 */
 const DASHBOARD_SHARED_STYLE_SLOT = 'ai-dashboard.dashboards.shared-style';
 
+type ArtifactSource = 'dashboard' | 'html-report' | 'visual-report';
+type ArtifactType = 'ppt' | 'html' | 'illustration';
+
 type StoredArtifact = {
+  source: ArtifactSource;
+  artifactType: ArtifactType;
   conversationId: string;
   fileName: string;
   sourcePath: string;
@@ -1213,6 +1218,95 @@ type StoredArtifact = {
   title: string;
   createdAt: string;
 };
+
+const ARTIFACT_API_BASES: Record<ArtifactSource, string> = {
+  dashboard: '/api/ai-dashboard',
+  'html-report': '/api/ai-html-dashboard',
+  'visual-report': '/api/ai-visual-data-report',
+};
+
+const ARTIFACT_SOURCES: ArtifactSource[] = ['dashboard', 'html-report', 'visual-report'];
+
+const ARTIFACT_TYPE_TABS: { id: ArtifactType; labelKey: string }[] = [
+  { id: 'ppt', labelKey: 'artifactTypePpt' },
+  { id: 'html', labelKey: 'artifactTypeHtml' },
+  { id: 'illustration', labelKey: 'artifactTypeIllustration' },
+];
+
+function artifactTypeLabelKey(type: ArtifactType): string {
+  switch (type) {
+    case 'ppt': return 'artifactTypePpt';
+    case 'illustration': return 'artifactTypeIllustration';
+    default: return 'artifactTypeHtml';
+  }
+}
+
+function artifactPreviewHtmlSrc(item: StoredArtifact): string {
+  return `${ARTIFACT_API_BASES[item.source]}/artifact/html`
+    + `?conversationId=${encodeURIComponent(item.conversationId)}`
+    + `&fileName=${encodeURIComponent(item.fileName)}`;
+}
+
+function artifactFromStored(value: unknown, source: ArtifactSource): StoredArtifact | undefined {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const item = value as Record<string, unknown>;
+  const conversationId = typeof item.conversationId === 'string' ? item.conversationId.trim() : '';
+  const fileName = typeof item.fileName === 'string' ? item.fileName.trim() : '';
+  if (!conversationId || !fileName) return undefined;
+  const rawType = typeof item.artifactType === 'string' ? item.artifactType.trim() : '';
+  const artifactType: ArtifactType = source === 'visual-report'
+    && (rawType === 'ppt' || rawType === 'illustration')
+    ? rawType
+    : 'html';
+  return {
+    source,
+    artifactType,
+    conversationId,
+    fileName,
+    sourcePath: typeof item.sourcePath === 'string' ? item.sourcePath : '',
+    platformUrl: typeof item.platformUrl === 'string' ? item.platformUrl : '',
+    title: typeof item.title === 'string' ? item.title : '',
+    createdAt: typeof item.createdAt === 'string' ? item.createdAt : '',
+  };
+}
+
+async function fetchSourceArtifacts(source: ArtifactSource, signal?: AbortSignal): Promise<StoredArtifact[]> {
+  const response = await fetchWithRetry(`${ARTIFACT_API_BASES[source]}/artifacts`, { signal });
+  if (response.status === 404) return [];
+  const payload = await response.json().catch(() => null) as { artifacts?: unknown; message?: unknown } | null;
+  if (!response.ok) {
+    const message = typeof payload?.message === 'string' ? payload.message : `HTTP ${response.status}`;
+    throw new Error(isRetryableHttpStatus(response.status)
+      ? `${message}（已自动重试 ${FETCH_MAX_RETRIES} 次）`
+      : message);
+  }
+  if (!Array.isArray(payload?.artifacts)) return [];
+  return payload.artifacts
+    .map((entry) => artifactFromStored(entry, source))
+    .filter((item): item is StoredArtifact => item !== undefined);
+}
+
+async function fetchStoredArtifacts(signal?: AbortSignal): Promise<StoredArtifact[]> {
+  const lists = await Promise.all(ARTIFACT_SOURCES.map((source) => fetchSourceArtifacts(source, signal)));
+  return lists.flat().sort((a, b) => {
+    const left = Date.parse(a.createdAt);
+    const right = Date.parse(b.createdAt);
+    return (Number.isFinite(right) ? right : 0) - (Number.isFinite(left) ? left : 0);
+  });
+}
+
+async function removeStoredArtifact(item: StoredArtifact): Promise<void> {
+  const query = `conversationId=${encodeURIComponent(item.conversationId)}`
+    + `&fileName=${encodeURIComponent(item.fileName)}`;
+  const response = await fetchWithRetry(`${ARTIFACT_API_BASES[item.source]}/artifacts?${query}`, { method: 'DELETE' });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null) as { message?: unknown } | null;
+    const message = typeof payload?.message === 'string' ? payload.message : `HTTP ${response.status}`;
+    throw new Error(isRetryableHttpStatus(response.status)
+      ? `${message}（已自动重试 ${FETCH_MAX_RETRIES} 次）`
+      : message);
+  }
+}
 
 type MainPanelProps = {
   t: Translate;
@@ -1245,46 +1339,6 @@ type SidebarPanelListSlots = {
   ): () => void;
 };
 
-function isStoredArtifact(value: unknown): value is StoredArtifact {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
-  const item = value as Record<string, unknown>;
-  return typeof item.conversationId === 'string' && item.conversationId !== ''
-    && typeof item.fileName === 'string' && item.fileName !== '';
-}
-
-async function fetchStoredArtifacts(signal?: AbortSignal): Promise<StoredArtifact[]> {
-  const response = await fetchWithRetry('/api/ai-dashboard/artifacts', { signal });
-  const payload = await response.json().catch(() => null) as { artifacts?: unknown; message?: unknown } | null;
-  if (!response.ok) {
-    const message = typeof payload?.message === 'string' ? payload.message : `HTTP ${response.status}`;
-    throw new Error(isRetryableHttpStatus(response.status)
-      ? `${message}（已自动重试 ${FETCH_MAX_RETRIES} 次）`
-      : message);
-  }
-  if (!Array.isArray(payload?.artifacts)) return [];
-  return payload.artifacts.filter(isStoredArtifact).map((item) => ({
-    conversationId: item.conversationId,
-    fileName: item.fileName,
-    sourcePath: typeof item.sourcePath === 'string' ? item.sourcePath : '',
-    platformUrl: typeof item.platformUrl === 'string' ? item.platformUrl : '',
-    title: typeof item.title === 'string' ? item.title : '',
-    createdAt: typeof item.createdAt === 'string' ? item.createdAt : '',
-  }));
-}
-
-async function removeStoredArtifact(item: StoredArtifact): Promise<void> {
-  const query = `conversationId=${encodeURIComponent(item.conversationId)}`
-    + `&fileName=${encodeURIComponent(item.fileName)}`;
-  const response = await fetchWithRetry(`/api/ai-dashboard/artifacts?${query}`, { method: 'DELETE' });
-  if (!response.ok) {
-    const payload = await response.json().catch(() => null) as { message?: unknown } | null;
-    const message = typeof payload?.message === 'string' ? payload.message : `HTTP ${response.status}`;
-    throw new Error(isRetryableHttpStatus(response.status)
-      ? `${message}（已自动重试 ${FETCH_MAX_RETRIES} 次）`
-      : message);
-  }
-}
-
 function formatArtifactTime(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
@@ -1298,7 +1352,7 @@ function formatArtifactTime(value: string): string {
 const OVERVIEW_TAB = '__overview__';
 
 function artifactTabKey(item: StoredArtifact): string {
-  return `${item.conversationId}:${item.fileName}`;
+  return `${item.source}:${item.conversationId}:${item.fileName}`;
 }
 
 function artifactTitle(item: StoredArtifact): string {
@@ -1328,12 +1382,108 @@ function artifactsTabStyle(isActive: boolean): CSSProperties {
   };
 }
 
-/** HTML 看板子页：顶部为「总览 + 每个产物一个 tab」，点开 tab 直接内嵌预览。 */
+type VisualPreviewState =
+  | { status: 'loading' }
+  | { status: 'error'; message: string }
+  | { status: 'unavailable' }
+  | { status: 'html' }
+  | { status: 'slides'; slides: string[] };
+
+/** PPT / 插画报告没有 HTML 文件，使用 visual-report 的 preview 接口取页面图片。 */
+function VisualArtifactPreview({ item, t }: { item: StoredArtifact; t: Translate }) {
+  const [state, setState] = useState<VisualPreviewState>({ status: 'loading' });
+  useEffect(() => {
+    const controller = new AbortController();
+    setState({ status: 'loading' });
+    void (async () => {
+      try {
+        const response = await fetchWithRetry('/api/ai-visual-data-report/artifact/preview', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            conversationId: item.conversationId,
+            fileName: item.fileName,
+            artifactType: item.artifactType,
+          }),
+          signal: controller.signal,
+        });
+        const payload = await response.json().catch(() => null) as {
+          mode?: unknown;
+          slides?: unknown;
+          message?: unknown;
+        } | null;
+        if (!response.ok) {
+          throw new Error(typeof payload?.message === 'string' ? payload.message : `HTTP ${response.status}`);
+        }
+        if (payload?.mode === 'html') {
+          setState({ status: 'html' });
+          return;
+        }
+        if (payload?.mode === 'slides') {
+          const slides = Array.isArray(payload.slides)
+            ? payload.slides.filter((slide): slide is string => typeof slide === 'string')
+            : [];
+          setState({ status: 'slides', slides });
+          return;
+        }
+        setState({ status: 'unavailable' });
+      } catch (reason) {
+        if (controller.signal.aborted) return;
+        setState({
+          status: 'error',
+          message: reason instanceof Error ? reason.message : String(reason),
+        });
+      }
+    })();
+    return () => controller.abort();
+  }, [item.conversationId, item.fileName, item.artifactType]);
+
+  return (
+    <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+      {state.status === 'loading' && <div style={{ padding: 16, ...muted }}>{t('previewLoading')}</div>}
+      {state.status === 'error' && <div style={{ padding: 16, ...muted }}>{state.message}</div>}
+      {state.status === 'unavailable' && <div style={{ padding: 16, ...muted }}>
+        {t('previewUnavailable')}
+        {item.platformUrl && <div style={{ marginTop: 8 }}>
+          <a data-ai-dashboard-external="" style={outlineButton} href={item.platformUrl} target="_blank" rel="noreferrer">
+            {t('artifactOpenInPlatform')}
+          </a>
+        </div>}
+      </div>}
+      {state.status === 'html' && <iframe
+        title={artifactTitle(item)}
+        src={artifactPreviewHtmlSrc(item)}
+        sandbox="allow-scripts allow-popups allow-forms"
+        referrerPolicy="no-referrer"
+        style={{ width: '100%', height: '100%', border: 0, display: 'block', background: '#fff' }}
+      />}
+      {state.status === 'slides' && <div style={{ boxSizing: 'border-box', height: '100%', overflowY: 'auto', padding: 12 }}>
+        {state.slides.length === 0 && <div style={muted}>{t('previewSlidesFailed')}</div>}
+        {state.slides.map((slide, index) => <img
+          key={`${index}:${slide.length}`}
+          src={slide}
+          alt={t('previewSlideAlt', { index: index + 1 })}
+          style={{
+            display: 'block',
+            width: '100%',
+            height: 'auto',
+            marginBottom: 10,
+            borderRadius: 8,
+            border: '1px solid var(--dsw-alias-border-l1)',
+          }}
+        />)}
+      </div>}
+    </div>
+  );
+}
+
+/** 看板产物页：先按产物类型（PPT / HTML / 插画报告）分类，再在每类里预览单个产物。 */
 function ArtifactsPage({ t, active = true }: { t: Translate; active?: boolean }) {
   const [artifacts, setArtifacts] = useState<StoredArtifact[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
+  const [artifactType, setArtifactType] = useState<ArtifactType>('html');
   const [activeTab, setActiveTab] = useState<string>(OVERVIEW_TAB);
   const pendingArtifact = useSyncExternalStore(
     subscribeArtifactEntryRequests,
@@ -1365,26 +1515,29 @@ function ArtifactsPage({ t, active = true }: { t: Translate; active?: boolean })
     return () => controller.abort();
   }, [active, reload]);
 
-  // 当前 tab 对应的产物被移除后回到总览。
+  // 当前产物被移除后回到总览。
   useEffect(() => {
     if (activeTab !== OVERVIEW_TAB && !artifacts.some((item) => artifactTabKey(item) === activeTab)) {
       setActiveTab(OVERVIEW_TAB);
     }
   }, [artifacts, activeTab]);
 
-  // 会话里的产物深链先写 pending，再切到「动态看板」；列表就绪后选中对应产物。
+  // 会话里的产物深链先写 pending；列表就绪后同时切到对应产物类型并选中该产物。
   useEffect(() => {
     if (!active || loading || error || pendingArtifact === undefined) return;
     const match = artifacts.find((item) => item.conversationId === pendingArtifact.conversationId
       && (pendingArtifact.fileName === undefined || item.fileName === pendingArtifact.fileName));
     if (match !== undefined) {
+      setArtifactType(match.artifactType);
       setActiveTab(artifactTabKey(match));
       clearArtifactEntryRequest(pendingArtifact.token);
       return;
     }
     if (pendingArtifact.fileName) {
-      // 产物记录可能还没来得及落盘；仍用深链里的会话/文件直接打开预览。
+      // 产物记录可能还没来得及落盘；仍用深链里的会话/文件直接打开 HTML 预览。
       const fallback: StoredArtifact = {
+        source: 'dashboard',
+        artifactType: 'html',
         conversationId: pendingArtifact.conversationId,
         fileName: pendingArtifact.fileName,
         sourcePath: '',
@@ -1394,7 +1547,8 @@ function ArtifactsPage({ t, active = true }: { t: Translate; active?: boolean })
       };
       setArtifacts((current) => current.some((item) => artifactTabKey(item) === artifactTabKey(fallback))
         ? current
-        : [...current, fallback]);
+        : [fallback, ...current]);
+      setArtifactType('html');
       setActiveTab(artifactTabKey(fallback));
     }
     clearArtifactEntryRequest(pendingArtifact.token);
@@ -1405,18 +1559,56 @@ function ArtifactsPage({ t, active = true }: { t: Translate; active?: boolean })
     try {
       await removeStoredArtifact(item);
       setArtifacts((current) => current.filter((entry) =>
-        !(entry.conversationId === item.conversationId && entry.fileName === item.fileName)));
+        !(entry.source === item.source
+          && entry.conversationId === item.conversationId
+          && entry.fileName === item.fileName)));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     }
   }
 
+  const counts: Record<ArtifactType, number> = { ppt: 0, html: 0, illustration: 0 };
+  for (const item of artifacts) counts[item.artifactType] += 1;
+  const visible = artifacts.filter((item) => item.artifactType === artifactType);
   const current = activeTab === OVERVIEW_TAB
     ? undefined
     : artifacts.find((item) => artifactTabKey(item) === activeTab);
+  const typeLabel = t(artifactTypeLabelKey(artifactType));
 
   return (
     <div style={{ boxSizing: 'border-box', height: '100%', display: 'flex', flexDirection: 'column', color: 'var(--dsw-alias-label-primary, #1f2329)' }}>
+      <div
+        role="tablist"
+        aria-label={t('artifactTypeTabsAria')}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 2,
+          padding: '0 20px',
+          borderBottom: '1px solid var(--dsw-alias-border-l1)',
+          overflowX: 'auto',
+          flex: 'none',
+        }}
+      >
+        {ARTIFACT_TYPE_TABS.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={artifactType === tab.id}
+            style={dashboardTabStyle(artifactType === tab.id)}
+            onClick={() => {
+              setArtifactType(tab.id);
+              setActiveTab(OVERVIEW_TAB);
+            }}
+          >
+            {t(tab.labelKey)}
+            <span style={{ marginInlineStart: 4, fontSize: 11, color: 'var(--dsw-alias-label-secondary, #8a929e)' }}>
+              {counts[tab.id]}
+            </span>
+          </button>
+        ))}
+      </div>
       <div style={{
         display: 'flex',
         alignItems: 'center',
@@ -1431,7 +1623,7 @@ function ArtifactsPage({ t, active = true }: { t: Translate; active?: boolean })
           style={artifactsTabStyle(activeTab === OVERVIEW_TAB)}
           onClick={() => setActiveTab(OVERVIEW_TAB)}
         >{t('artifactsTabOverview')}</button>
-        {artifacts.map((item) => (
+        {visible.map((item) => (
           <button
             key={artifactTabKey(item)}
             type="button"
@@ -1468,12 +1660,14 @@ function ArtifactsPage({ t, active = true }: { t: Translate; active?: boolean })
               {t('artifactOpenInPlatform')}
             </a>}
           </div>
-          <ArtifactPreviewFrame
-            key={artifactTabKey(current)}
-            title={artifactTitle(current)}
-            src={`/api/ai-dashboard/artifact/html?conversationId=${encodeURIComponent(current.conversationId)}&fileName=${encodeURIComponent(current.fileName)}`}
-            style={{ flex: 1, width: '100%', minHeight: 0, border: 0, display: 'block', background: '#fff' }}
-          />
+          {current.artifactType === 'html'
+            ? <ArtifactPreviewFrame
+              key={artifactTabKey(current)}
+              title={artifactTitle(current)}
+              src={artifactPreviewHtmlSrc(current)}
+              style={{ flex: 1, width: '100%', minHeight: 0, border: 0, display: 'block', background: '#fff' }}
+            />
+            : <VisualArtifactPreview key={artifactTabKey(current)} item={current} t={t} />}
         </div>
       ) : (
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '24px 32px' }}>
@@ -1481,17 +1675,17 @@ function ArtifactsPage({ t, active = true }: { t: Translate; active?: boolean })
             <h1 style={{ margin: '0 0 6px', fontSize: 20, fontWeight: 600 }}>{t('artifactsPageTitle')}</h1>
             <div style={{ ...muted, marginBottom: 14 }}>
               {t('artifactsPageHint')}
-              {artifacts.length > 0 ? ` · ${t('artifactsCount', { total: artifacts.length })}` : ''}
+              {visible.length > 0 ? ` · ${t('artifactsCount', { total: visible.length })}` : ''}
             </div>
             {error && <div style={{ ...card, marginBottom: 10, color: 'var(--dsw-alias-state-error-primary, #dc2626)' }}>
               {t('artifactsLoadError')}: {error}
             </div>}
-            {!loading && !error && artifacts.length === 0 && <div style={card}>
-              <div style={muted}>{t('artifactsEmpty')}</div>
+            {!loading && !error && visible.length === 0 && <div style={card}>
+              <div style={muted}>{t('artifactsEmptyForType', { type: typeLabel })}</div>
             </div>}
-            {artifacts.map((item) => <div key={artifactTabKey(item)} style={{ ...card, marginBottom: 10 }}>
+            {visible.map((item) => <div key={artifactTabKey(item)} style={{ ...card, marginBottom: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span style={badge}>{t('artifactTypeHtml')}</span>
+                <span style={badge}>{t(artifactTypeLabelKey(item.artifactType))}</span>
                 <span style={{ fontWeight: 600, wordBreak: 'break-all' }}>{artifactTitle(item)}</span>
               </div>
               {item.fileName && <div style={{ ...muted, marginTop: 4 }}>{item.fileName}</div>}
@@ -1563,14 +1757,6 @@ function dashboardTabStyle(isActive: boolean): CSSProperties {
   };
 }
 
-type DashboardSource = 'dynamic' | 'visual-report' | 'html-report';
-
-const DASHBOARD_SOURCE_TABS: { id: DashboardSource; labelKey: string }[] = [
-  { id: 'dynamic', labelKey: 'sourceTabDynamic' },
-  { id: 'visual-report', labelKey: 'sourceTabVisualReport' },
-  { id: 'html-report', labelKey: 'sourceTabHtmlReports' },
-];
-
 /** 左侧「数据语义库」主面板：语义库 / 数据连接 / 知识项。 */
 function SemanticAssetsPage({
   t,
@@ -1629,36 +1815,13 @@ function SemanticAssetsPage({
   );
 }
 
-function SourceUnavailable({ t, messageKey }: { t: Translate; messageKey: string }) {
-  return (
-    <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '24px 32px' }}>
-      <div style={{ ...card, maxWidth: 760 }}>
-        <div style={muted}>{t(messageKey)}</div>
-      </div>
-    </div>
-  );
-}
-
-/** 左侧「看板」主面板：动态看板来源，以及与其它报告插件共用的来源。 */
+/** 左侧「看板」主面板：聚合各报告插件的产物，按产物类型分类展示。 */
 function DashboardArtifactsPage({
   t,
   usePanelInfo,
-  renderSlot,
   getLocaleId,
 }: MainPanelProps & { getLocaleId?: () => string | undefined }) {
   const active = usePanelInfo ? usePanelInfo((info) => info.activePanelId === DYNAMIC_PANEL_ID) : true;
-  const [source, setSource] = useState<DashboardSource>('dynamic');
-  useEffect(() => subscribeArtifactEntryRequests(() => setSource('dynamic')), []);
-  const dynamicActive = active && source === 'dynamic';
-  const visualReportActive = active && source === 'visual-report';
-  const htmlReportActive = active && source === 'html-report';
-  const panelStyle = (visible: boolean): CSSProperties => ({
-    height: '100%',
-    minHeight: 0,
-    flexDirection: 'column',
-    overflow: 'hidden',
-    display: visible ? 'flex' : 'none',
-  });
   return (
     <div style={{
       boxSizing: 'border-box',
@@ -1669,54 +1832,8 @@ function DashboardArtifactsPage({
       color: 'var(--dsw-alias-label-primary, #1f2329)',
     }}>
       <PlatformAccountBar t={t} {...(getLocaleId ? { getLocaleId } : {})} />
-      <div
-        role="tablist"
-        aria-label={t('dashboardSourceTabsAria')}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 2,
-          padding: '0 20px',
-          borderBottom: '1px solid var(--dsw-alias-border-l1)',
-          overflowX: 'auto',
-          flex: 'none',
-        }}
-      >
-        {DASHBOARD_SOURCE_TABS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={source === item.id}
-            style={dashboardTabStyle(source === item.id)}
-            onClick={() => setSource(item.id)}
-          >
-            {t(item.labelKey)}
-          </button>
-        ))}
-      </div>
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        <div role="tabpanel" aria-label={t('sourceTabDynamic')} aria-hidden={!dynamicActive} style={panelStyle(source === 'dynamic')}>
-          <ArtifactsPage t={t} active={dynamicActive} />
-        </div>
-        <div role="tabpanel" aria-label={t('sourceTabVisualReport')} aria-hidden={!visualReportActive} style={panelStyle(source === 'visual-report')}>
-          {renderSlot
-            ? renderSlot(
-              DASHBOARD_VISUAL_REPORT_SLOT,
-              { active: visualReportActive },
-              { fallback: <SourceUnavailable t={t} messageKey="visualReportUnavailable" /> },
-            )
-            : <SourceUnavailable t={t} messageKey="visualReportUnavailable" />}
-        </div>
-        <div role="tabpanel" aria-label={t('sourceTabHtmlReports')} aria-hidden={!htmlReportActive} style={panelStyle(source === 'html-report')}>
-          {renderSlot
-            ? renderSlot(
-              DASHBOARD_HTML_REPORT_SLOT,
-              { active: htmlReportActive },
-              { fallback: <SourceUnavailable t={t} messageKey="htmlReportUnavailable" /> },
-            )
-            : <SourceUnavailable t={t} messageKey="htmlReportUnavailable" />}
-        </div>
+        <ArtifactsPage t={t} active={active} />
       </div>
     </div>
   );
