@@ -393,6 +393,8 @@ test('语义库去对话快捷入口：跳转到会话并预选该语义库', ()
   assert.match(panel, /onGoConversation\(repo\.repoId\)/);
   assert.match(panel, /t\('repoGoConversation'\)/);
   assert.match(panel, /t\('repoGoConversationHint'\)/);
+  assert.match(panel, /data-ds-dark-theme/, '去对话按钮需要适配暗色主题');
+  assert.match(panel, /dsw-alias-button-primary-dimmed/, '暗色下去对话按钮使用柔和的主按钮填充');
 });
 
 test('语义库与数据连接卡片操作区：去对话、详情等按钮统一固定在卡片底部左侧', () => {
