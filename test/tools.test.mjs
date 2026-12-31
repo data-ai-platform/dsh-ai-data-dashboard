@@ -15,7 +15,6 @@ const config = {
   oauthClientId: 'deepseek-harness',
   oauthScope: 'skills',
   oauthRedirectUri: 'http://127.0.0.1:63164/ai-dashboard/oauth/callback',
-  tokenPageUrl: 'https://axirow.ai/skills-token',
   platformUrlPrefix: 'https://axirow.ai/ai-chat?conversation=',
   tokenFile,
   pollIntervalMs: 5,
@@ -78,11 +77,12 @@ test('工具清单、输出契约与 pending 卡片：只保留 HTML 生成相�
   assert.equal(tools.html_dashboard_fetch_artifact.presentCall(sampleArgs.html_dashboard_fetch_artifact).title, '获取 HTML 产物');
 });
 
-test('无 token 时给出取 token 引导', async () => {
+test('无 token 时给出 OAuth 登录引导', async () => {
   fakeFetch = respond({ code: 0, data: {} });
   const args = { conclusion: '结论' };
   const value = await tools.html_dashboard_generate.execute(args, exec());
-  assert.match(value.text, /skills-token/);
+  assert.match(value.text, /html_dashboard_oauth_login/);
+  assert.doesNotMatch(value.text, /skills-token/);
   const meta = metaOf(tools.html_dashboard_generate, args, value);
   assert.equal(meta.kind, 'domery-token');
   assert.equal(meta.hasToken, false);
@@ -377,10 +377,12 @@ test('401 返回结构化鉴权错误；参数错误抛异常', async () => {
   fakeFetch = respond({ message: 'unauthorized' }, 401);
   const args = { conclusion: '结论' };
   const value = await tools.html_dashboard_generate.execute(args, exec());
-  assert.match(value.text, /skills-token/);
+  assert.match(value.text, /html_dashboard_oauth_login/);
+  assert.doesNotMatch(value.text, /skills-token/);
   const meta = metaOf(tools.html_dashboard_generate, args, value);
   assert.equal(meta.kind, 'domery-error');
   assert.equal(meta.errorKind, 'auth');
+  assert.equal('tokenPageUrl' in meta, false);
   await assert.rejects(() => tools.html_dashboard_generate.execute({ conclusion: '  ' }, exec()), /conclusion 与 question 至少传一个/);
 });
 

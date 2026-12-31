@@ -2,7 +2,6 @@ import z from '@deepseek-ai/schemastery';
 import {
   DOMERY_BASE_URL,
   PLATFORM_URL_PREFIX,
-  TOKEN_PAGE_URL,
 } from './fragment.ts';
 
 export const API_URL = `${DOMERY_BASE_URL}/external/abi_shakespeare/openapi/open/skills`;
@@ -19,7 +18,6 @@ export const Config = z.object({
   oauthClientId: z.string().default('deepseek-harness'),
   oauthScope: z.string().default('skills'),
   oauthRedirectUri: z.string().default(''),
-  tokenPageUrl: z.string().default(TOKEN_PAGE_URL),
   platformUrlPrefix: z.string().default(PLATFORM_URL_PREFIX),
   tokenFile: z.string().default('~/.dsh/ai-dashboard/token'),
   // 所有 AI 报告类插件共用的 Axirow token；登录任意一个就会同步给其它插件。
@@ -45,7 +43,6 @@ export interface DomeryConfig {
   oauthClientId: string;
   oauthScope: string;
   oauthRedirectUri: string;
-  tokenPageUrl: string;
   platformUrlPrefix: string;
   tokenFile: string;
   sharedTokenFile?: string;

@@ -14,7 +14,6 @@ const config = {
   oauthClientId: 'deepseek-harness',
   oauthScope: 'skills',
   oauthRedirectUri: '',
-  tokenPageUrl: 'https://example.test/skills-token',
   platformUrlPrefix: 'https://example.test/ai-chat?conversation=',
   tokenFile,
   pollIntervalMs: 5,

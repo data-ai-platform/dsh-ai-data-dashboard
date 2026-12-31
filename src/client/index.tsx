@@ -8,7 +8,6 @@ import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client';
 import {
   domeryMetaFrom,
   PLATFORM_URL_PREFIX,
-  TOKEN_PAGE_URL,
   type DomeryArtifactType,
   type DomeryMeta,
   type DomeryOAuthStatus,
@@ -294,7 +293,6 @@ function MetaBody({
         <div style={mono}>{meta.tokenFile}</div>
         {!meta.hasToken && <div style={{ marginTop: 6 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <a style={link} href={TOKEN_PAGE_URL} target="_blank" rel="noreferrer">{t('openTokenPage')}</a>
             <LoginEntryButton t={t} />
           </div>
         </div>}
@@ -364,7 +362,6 @@ function MetaBody({
         <div>{meta.message}</div>
         {meta.errorKind === 'auth' && <div style={{ marginTop: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <a style={link} href={meta.tokenPageUrl} target="_blank" rel="noreferrer">{t('retryToken')}</a>
             <LoginEntryButton t={t} />
           </div>
         </div>}

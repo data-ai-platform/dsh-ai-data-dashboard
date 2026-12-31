@@ -22,7 +22,6 @@ export function withDshPluginName(url: string): string {
     return url;
   }
 }
-export const TOKEN_PAGE_URL = withDshPluginName(`${DOMERY_BASE_URL}/skills-token`);
 export const PLATFORM_URL_PREFIX = `${DOMERY_BASE_URL}/ai-chat?conversation=`;
 
 export type DomeryWorkspaceFile = {
@@ -78,7 +77,6 @@ export type DomeryMeta =
       tool: string;
       message: string;
       errorKind: ApiErrorKind;
-      tokenPageUrl: string;
     };
 
 export type ApiErrorKind = 'auth' | 'auth-service' | 'business' | 'network' | 'ssl' | 'timeout';
@@ -426,7 +424,6 @@ export function domeryMetaFrom(meta: unknown): DomeryMeta | undefined {
       tool: asString(root.tool),
       message: asString(root.message),
       errorKind: asString(root.errorKind) as ApiErrorKind,
-      tokenPageUrl: asString(root.tokenPageUrl),
     };
   }
   return undefined;
