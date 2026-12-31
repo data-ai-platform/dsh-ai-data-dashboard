@@ -1262,8 +1262,8 @@ const ARTIFACT_API_BASES: Record<ArtifactSource, string> = {
 const ARTIFACT_SOURCES: ArtifactSource[] = ['dashboard', 'html-report', 'visual-report'];
 
 const ARTIFACT_TYPE_TABS: { id: ArtifactType; labelKey: string }[] = [
-  { id: 'ppt', labelKey: 'artifactTypePpt' },
   { id: 'html', labelKey: 'artifactTypeHtml' },
+  { id: 'ppt', labelKey: 'artifactTypePpt' },
   { id: 'illustration', labelKey: 'artifactTypeIllustration' },
 ];
 
@@ -1523,7 +1523,7 @@ function VisualArtifactPreview({ item, t }: { item: StoredArtifact; t: Translate
   );
 }
 
-/** 看板产物页：先按产物类型（PPT / HTML / 插画报告）分类，再在每类里预览单个产物。 */
+/** 看板产物页：先按产物类型（HTML / PPT / 插画报告）分类，再在每类里预览单个产物。 */
 function ArtifactsPage({ t, active = true }: { t: Translate; active?: boolean }) {
   const [artifacts, setArtifacts] = useState<StoredArtifact[]>([]);
   const [loading, setLoading] = useState(true);

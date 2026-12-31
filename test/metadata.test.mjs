@@ -182,7 +182,7 @@ test('客户端只注册 HTML 生成相关工具视图，不再有知识库列�
   assert.match(source, /\[DASHBOARD_VISUAL_REPORT_SLOT\]: \{ kind: 'single', scope: 'root' \}/, '看板面板必须声明视觉报告产物子槽位');
   assert.match(source, /\[DASHBOARD_SHARED_STYLE_SLOT\]: \{ kind: 'single', scope: 'root' \}/, '看板面板必须声明共享样式能力槽位');
   assert.match(source, /ARTIFACT_API_BASES[\s\S]*?html-report[\s\S]*?visual-report/, '看板产物必须聚合三个报告来源');
-  assert.match(source, /const ARTIFACT_TYPE_TABS[^=]*= \[[\s\S]*?'ppt'[\s\S]*?'html'[\s\S]*?'illustration'/, '看板页签必须按产物类型分类');
+  assert.match(source, /const ARTIFACT_TYPE_TABS[^=]*= \[[\s\S]*?'html'[\s\S]*?'ppt'[\s\S]*?'illustration'/, '看板页签必须按 HTML / PPT / 插画报告排序');
   assert.match(source, /function artifactTypeFromName[\s\S]*?\.pptx[\s\S]*?\.png[\s\S]*?return 'html'/, '旧记录缺少类型时应按文件扩展名兜底');
   assert.match(source, /function ArtifactsPanelIcon[\s\S]*?<svg[\s\S]*?<\/svg>/, '看板入口必须有图标');
   assert.match(source, /function SemanticPanelIcon[\s\S]*?<svg[\s\S]*?<\/svg>/, '数据语义库入口必须有图标');

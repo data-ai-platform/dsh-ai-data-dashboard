@@ -7,7 +7,7 @@
 左侧保留两个入口：
 
 - **数据语义库**：管理语义库、数据连接与知识项（内部页签：语义库 / 数据连接 / 知识项）。
-- **看板**：内部按产物类型切换「PPT / HTML / 插画报告」，自动聚合本插件、`dsh-ai-visual-data-report` 与 `dsh-ai-html-report` 已生成并定位的产物，不再按插件来源分 tab；HTML 类型汇总动态看板、HTML 报告和各来源的 HTML 产物，PPT / 插画报告来自 visual-report。对应插件未启用时，只是少了该来源的产物，不显示安装提示。两个独立插件单独安装时仍保留自己的左侧入口，与 dashboard 同时启用时不会多出第三、第四个左侧边栏入口。
+- **看板**：内部按产物类型切换「HTML / PPT / 插画报告」，自动聚合本插件、`dsh-ai-visual-data-report` 与 `dsh-ai-html-report` 已生成并定位的产物，不再按插件来源分 tab；HTML 类型汇总动态看板、HTML 报告和各来源的 HTML 产物，PPT / 插画报告来自 visual-report。对应插件未启用时，只是少了该来源的产物，不显示安装提示。两个独立插件单独安装时仍保留自己的左侧入口，与 dashboard 同时启用时不会多出第三、第四个左侧边栏入口。
 
 数据语义库内部页签：
 
@@ -88,7 +88,7 @@
 在 DSH 的 **插件 → 添加插件** 中安装打包后的 `.tgz`，或指向本项目目录。安装后启用，并在插件页完成Axirow登录（OAuth 或个人 Token）。
 
 > 独立的 `dsh-ai-html-report`（原 `dsh-ai-html-dashboard`）已使用自己的 `html_report_*` 工具和 `data-report-html-standalone` 技能，可以与本插件同时启用；本插件仍使用 `html_dashboard_*` 工具和 `ai-data-dashboard` 技能。两者同时启用时，左侧边栏保留本插件的「数据语义库」「看板」两个入口，`dsh-ai-html-report` 的 HTML 产物会汇总到「看板」的「HTML」类型页签，不再额外注册自己的左侧入口；它单独安装时仍保留独立的「数据看板」入口。
-> `dsh-ai-visual-data-report` 同时启用时，它的 PPT / HTML / 插画报告产物会汇总到「看板」的对应类型页签，且不再单独注册自己的「报告产物」或「数据语义库」入口；`dsh-ai-html-report`、`dsh-ai-visual-data-report` 的聊天框报告样式都由本插件的「看板」菜单统一控制和同步。
+> `dsh-ai-visual-data-report` 同时启用时，它的 HTML / PPT / 插画报告产物会汇总到「看板」的对应类型页签，且不再单独注册自己的「报告产物」或「数据语义库」入口；`dsh-ai-html-report`、`dsh-ai-visual-data-report` 的聊天框报告样式都由本插件的「看板」菜单统一控制和同步。
 
 ## 开发与测试
 
