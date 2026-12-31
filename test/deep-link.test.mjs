@@ -2,14 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseDashboardDeepLinkTarget } from '../src/deep-link.ts';
 
-test('会话内产物链接：只接受 https://axirow.ai/ai-chat?conversation=<id>', () => {
+test('会话内产物链接：接受 axirow.ai 并兼容旧 domery.ai 链接', () => {
   assert.deepEqual(
     parseDashboardDeepLinkTarget('https://axirow.ai/ai-chat?conversation=conv-1'),
     { kind: 'artifact', artifact: { conversationId: 'conv-1', artifactType: 'html' } },
   );
+  assert.deepEqual(
+    parseDashboardDeepLinkTarget('https://domery.ai/ai-chat?conversation=conv-1'),
+    { kind: 'artifact', artifact: { conversationId: 'conv-1', artifactType: 'html' } },
+  );
   for (const url of [
     'http://axirow.ai/ai-chat?conversation=conv-1',
+    'http://domery.ai/ai-chat?conversation=conv-1',
     'https://www.axirow.ai/ai-chat?conversation=conv-1',
+    'https://www.domery.ai/ai-chat?conversation=conv-1',
     'https://axirow.ai.evil.test/ai-chat?conversation=conv-1',
     'https://example.com/ai-chat?conversation=conv-1',
     'https://axirow.ai/other?conversation=conv-1',

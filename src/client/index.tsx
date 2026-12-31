@@ -1718,11 +1718,6 @@ function ArtifactsPage({ t, active = true }: { t: Translate; active?: boolean })
       ) : (
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '24px 32px' }}>
           <div style={{ maxWidth: 880, margin: '0 auto' }}>
-            <h1 style={{ margin: '0 0 6px', fontSize: 20, fontWeight: 600 }}>{t('artifactsPageTitle')}</h1>
-            <div style={{ ...muted, marginBottom: 14 }}>
-              {t('artifactsPageHint')}
-              {visible.length > 0 ? ` · ${t('artifactsCount', { total: visible.length })}` : ''}
-            </div>
             {error && <div style={{ ...card, marginBottom: 10, color: 'var(--dsw-alias-state-error-primary, #dc2626)' }}>
               {t('artifactsLoadError')}: {error}
             </div>}

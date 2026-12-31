@@ -193,8 +193,8 @@ test('国际化字典包含两个侧边栏入口与产物类型页签的文案',
     const messages = readJson(`locale/${locale}.json`).messages;
     for (const key of [
       'semanticPanelLabel', 'dynamicPanelLabel', 'artifactTypeTabsAria', 'artifactTypePpt', 'artifactTypeHtml', 'artifactTypeIllustration',
-      'artifactsPageTitle', 'artifactsPageHint', 'artifactsRefresh', 'artifactsLoading', 'artifactsEmpty',
-      'artifactsEmptyForType', 'artifactsLoadError', 'artifactsRemove', 'artifactsCount', 'artifactsTabOverview',
+      'artifactsRefresh', 'artifactsLoading', 'artifactsEmpty',
+      'artifactsEmptyForType', 'artifactsLoadError', 'artifactsRemove', 'artifactsTabOverview',
       'previewLoading', 'previewUnavailable', 'previewSlidesFailed', 'previewSlideAlt',
     ]) {
       assert.equal(typeof messages[key], 'string', `${locale}.${key}`);
@@ -207,7 +207,6 @@ test('国际化字典包含两个侧边栏入口与产物类型页签的文案',
   assert.equal(zh.artifactTypePpt, 'PPT');
   assert.equal(zh.artifactTypeHtml, 'HTML');
   assert.equal(zh.artifactTypeIllustration, '插画报告');
-  assert.equal(zh.artifactsPageTitle, '报告产物');
   assert.equal(zh.workbenchPanelLabel, undefined);
   assert.equal(zh.artifactsTabOverview, '总览');
   // 左侧面板顶部是「总览 + 每个产物一个 tab」，点开 tab / 预览都在面板内就地加载 iframe，不切换主面板。
